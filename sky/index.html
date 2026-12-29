@@ -16,6 +16,7 @@
   <canvas id="sky" tabindex="0" aria-label="The sky. Drag to use the chosen tool."></canvas>
   <button type="button" id="unbare" hidden>Show controls</button>
   <div id="ring" aria-hidden="true"></div>
+  <p id="tip">Hold the right mouse button to look around. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to fly.</p>
 
   <main id="ground">
     <div id="hours">
@@ -41,7 +42,7 @@
             <circle r="46"/><path id="ticks"/><g id="vane"><path d="M0 0V-30M-8 -21L0 -31L8 -21"/></g>
           </svg>
         </button>
-        <span id="windtext"></span>
+        <span id="where"><span id="windtext"></span><span id="height"></span></span>
       </div>
 
       <div id="actions">
@@ -52,7 +53,9 @@
       </div>
     </div>
 
-    <div id="settings" hidden></div>
+    <div id="settings" hidden>
+      <div id="qualitybox"><span id="qualitylabel">Quality</span><div id="quality" role="radiogroup" aria-labelledby="qualitylabel"></div><p>Low suits a laptop. High and Ultra need a strong graphics card.</p></div>
+    </div>
   </main>
 
   <section id="notice" role="status">

@@ -1,4 +1,4 @@
-// Puts the picture together: sky, sun, moon, stars, high cloud, clouds, far hills.
+// Puts the picture together: sky, sun, moon, stars, high cloud, the sea, then the clouds.
 @group(0) @binding(1) var lin: sampler;
 @group(0) @binding(2) var sRep: sampler;
 @group(0) @binding(3) var skyT: texture_2d<f32>;
@@ -7,6 +7,7 @@
 @group(0) @binding(6) var cloudT: texture_2d<f32>;
 @group(0) @binding(7) var noiseT: texture_3d<f32>;
 @group(0) @binding(8) var<storage, read> amb: array<vec4f, 4>;
+@group(0) @binding(9) var shadowT: texture_2d<f32>;
 //#include atmo_lib
 
 struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
@@ -81,12 +82,59 @@ fn highCloud(dir: vec3f) -> High {
   o.L *= clamp(T, vec3f(0.0), vec3f(1.0));
   return o;
 }
-fn ridge(az: f32, k: i32) -> f32 {
-  let f = f32(k);
-  let a = textureSampleLevel(noiseT, sRep, vec3f(az * (0.42 + 0.2 * f), 0.13 + f * 0.29, 0.4), 0.0).r;
-  let b = textureSampleLevel(noiseT, sRep, vec3f(az * (1.9 + 0.7 * f), 0.57 + f * 0.17, 0.9), 0.0).r;
-  let c = textureSampleLevel(noiseT, sRep, vec3f(az * 8.3, 0.31 + f * 0.11, 0.2), 0.0).r;
-  return mix(0.030, 0.012, f * 0.5) * (a * 1.0 + b * 0.38 + c * 0.07 - 0.10) - 0.0012 - 0.0022 * f;
+// ---- the sea
+// Waves big enough to see are drawn one by one. The rest become roughness, using the slopes that
+// Cox and Munk (1954) measured from photographs of sun glitter: the stronger the wind, the rougher.
+fn waves(P: vec2f, px: f32) -> vec3f {               // slope x, slope z, roughness left over
+  let U = F.pcam.w; let mss = 0.003 + 0.00512 * U; let t = F.cam.w;
+  let size = array<f32, 5>(610.0, 173.0, 47.0, 13.0, 3.7); let part = array<f32, 5>(0.10, 0.16, 0.22, 0.26, 0.26);
+  let w = normalize(F.wind.xy + vec2f(0.01, 0.003));
+  var s = vec2f(0.0); var left = 0.0;
+  for (var i = 0; i < 5; i++) {
+    let L = size[i]; let seen = fall(L * 0.05, L * 0.22, px); left += part[i] * mss * (1.0 - seen * 0.85);
+    if (seen <= 0.0) { continue; }
+    let speed = sqrt(9.81 * L * 0.16 / 6.2832);      // deep-water waves: longer ones travel faster
+    // Crests lie across the wind, so squeeze the pattern along it.
+    // Each size runs at its own small angle, and slides through the noise, so nothing repeats.
+    let turn = array<f32, 5>(0.42, -0.31, 0.17, -0.55, 0.08)[i]; let e = vec2f(w.x * cos(turn) - w.y * sin(turn), w.x * sin(turn) + w.y * cos(turn));
+    let q = P - w * speed * t; let r = vec2f(dot(q, e) * 1.7, dot(q, vec2f(-e.y, e.x)));
+    let n = textureSampleLevel(noiseT, sRep, vec3f(r.x / L, t * 0.018 * sqrt(60.0 / L) + dot(P, vec2f(0.37, 0.61)) / (L * 9.0), r.y / L), clamp(log2(px * 128.0 / L), 0.0, 5.0));
+    s += (n.ra - vec2f(0.68, 0.44)) * sqrt(part[i] * mss) * 6.5 * seen;
+  }
+  return vec3f(w * s.x + vec2f(-w.y, w.x) * s.y, left);
+}
+fn sea(dir: vec3f, km: f32, o: vec3f) -> vec3f {
+  let P3 = F.cam.xyz + dir * km * 1000.0; let P = P3.xz;
+  let px = km * 1000.0 * 2.0 * F.up.w / F.res.y / max(-dir.y, 0.02);
+  let wv = waves(P, px); let N = normalize(vec3f(-wv.x, 1.0, -wv.y)); let rough = max(wv.z, 0.0006);
+  let sig = sqrt(rough); let cv = max(dot(-dir, N), 0.02);
+  // Average reflectance of a rough sea (Bruneton, Neyret and Holzschuch, 2010).
+  let fr = 0.02 + 0.98 * pow(1.0 - cv, 5.0 * exp(-2.69 * sig)) / (1.0 + 22.7 * pow(sig, 1.5));
+  let suv = (P - F.cam.xz) / 38400.0 + 0.5; let e = max(abs(suv.x - 0.5), abs(suv.y - 0.5)) * 2.0;
+  let sh = mix(textureSampleLevel(shadowT, lin, suv, 0.0).x, mix(1.0, 0.6, F.env.z), smoothstep(0.85, 1.0, e));
+  var R = reflect(dir, N); R.y = abs(R.y) + sig * 0.35; R = normalize(R);
+  let sunE = F.key.w * trans(RG + 0.001, F.key.y);
+  // Clouds overhead stand between the sea and the blue sky it mirrors.
+  let veil = mix(0.72, 1.0, sh); let grey = dot(amb[0].rgb, vec3f(0.33)) * vec3f(1.0);
+  var L = mix(grey, dome(R), veil) * fr;
+  let deep = vec3f(0.0045, 0.0175, 0.0270);
+  L += deep * (1.0 - fr) * (sunE * max(F.key.y, 0.0) * sh + amb[0].rgb * PI * 0.8);
+  if (F.key.y > -0.01) {
+    let H = normalize(F.key.xyz - dir);
+    let slope = vec2f(-H.x, -H.z) / max(H.y, 0.05) - wv.xy; let q = dot(slope, slope) / (2.0 * rough);
+    let fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, -dir), 0.0), 5.0);
+    let glint = fh * exp(-q) / (2.0 * PI * rough) / (4.0 * max(-dir.y, 0.035) * pow(max(H.y, 0.2), 4.0));
+    L += sunE * min(glint, 60.0) * sh * smoothstep(-0.005, 0.02, F.key.y);
+  }
+  // Whitecaps appear once the wind is strong enough (Monahan, 1980).
+  let cap = 3.84e-6 * pow(F.pcam.w, 3.41);
+  if (cap > 0.0008) {
+    let f = textureSampleLevel(noiseT, sRep, vec3f(P.x / 90.0, F.cam.w * 0.03, P.y / 90.0), clamp(log2(px * 1.4), 0.0, 5.0));
+    let foam = mix(smoothstep(0.80 - cap * 2.0, 0.90 - cap * 2.0, f.b) * 0.6, cap, smoothstep(4.0, 30.0, px));
+    L = mix(L, 0.5 / PI * (sunE * max(F.key.y, 0.0) * sh + amb[0].rgb * PI), foam);
+  }
+  var T = vec3f(1.0); let air_ = scatter(o, dir, km, 7.0, &T);
+  return L * T + air_;
 }
 
 @fragment fn fs(v: V) -> @location(0) vec4f {
@@ -118,24 +166,11 @@ fn ridge(az: f32, k: i32) -> f32 {
   // Two thirds of the air lies below the ice cloud, so most of the sky's own light is in front of it.
   L = L * (1.0 - h.a) + h.L + dome(dir) * h.a * 0.66;
 
+  let dh = select(-1.0, raySphere(r0, dir.y, RG), hitsGround(r0, dir.y));
+  if (dh > 0.0) { L = sea(dir, dh, o); }
+
   let cl = textureSampleLevel(cloudT, lin, v.uv, 0.0);
   L = max(L * cl.a + cl.rgb, vec3f(0.0));
 
-  // Low hills give the sky its scale.
-  if (dir.y < 0.05) {
-    let az = atan2(dir.x, dir.z);
-    for (var k = 0; k < 3; k++) {
-      let e = ridge(az, k); let w = 1.2 * F.up.w / F.res.y;
-      let m = fall(e - w, e + w, dir.y);
-      if (m > 0.0) {
-        let km = array<f32, 3>(34.0, 19.0, 9.0)[k];
-        var T = vec3f(1.0); let s = scatter(o, normalize(vec3f(dir.x, max(dir.y, 0.0005), dir.z)), km, 5.0, &T);
-        let tex = textureSampleLevel(noiseT, sRep, vec3f(az * 6.0, dir.y * 60.0, 0.3 * f32(k)), 0.0).g;
-        let alb = vec3f(0.050, 0.062, 0.042) * (0.7 + 0.6 * tex);
-        let G = alb / PI * (F.key.w * trans(RG + 0.1, F.key.y) * max(F.key.y, 0.0) * 0.7 * F.pFwd.w + amb[0].rgb * PI * 0.8 * mix(0.6, 1.0, F.pFwd.w));
-        L = mix(L, G * T + s, m);
-      }
-    }
-  }
   return vec4f(min(L, vec3f(32000.0)), 1.0);
 }

@@ -4,7 +4,7 @@ const RG = 6360.0; const RT = 6460.0;
 // (about 630, 545 and 455 nm) rather than laser lines, which would turn the sky violet.
 const RAY = vec3f(7.75e-3, 14.0e-3, 29.0e-3);
 const OZONE = vec3f(0.650e-3, 1.881e-3, 0.085e-3);    // ozone absorption per km
-const GROUND = vec3f(0.10, 0.11, 0.10);
+const GROUND = vec3f(0.035, 0.052, 0.065);           // the sea, seen from above
 
 struct Air { ray: vec3f, mie: f32, ext: vec3f };
 fn airAt(h: f32) -> Air {

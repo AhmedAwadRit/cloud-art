@@ -1,8 +1,27 @@
-// Thin helpers over WebGPU: shader loading, pipelines and cached bind groups.
-export const GRID = { NX: 240, NY: 72, NZ: 80, CELL: 80, BOX0: [-9600, 500, 5200] };
+// Thin helpers over WebGPU: grid sizes, shader loading, pipelines and cached bind groups.
 
-const HEADER = `const NX = ${GRID.NX}u; const NY = ${GRID.NY}u; const NZ = ${GRID.NZ}u;
-const CELL = ${GRID.CELL}.0; const BOX0 = vec3f(${GRID.BOX0.map((v) => v.toFixed(1)).join(', ')});\n`;
+/**
+ * Each level sets how finely the air is simulated and how carefully it is drawn.
+ *   grid      cells across, up, across, and their size in metres (always about 19.2 km wide)
+ *   pixels    most pixels to draw, in millions        cloud  cloud picture, relative to the screen
+ *   rays      how many pixels wide each ray is        steps  most steps along a ray
+ *   detail    2 adds puffs down to a few metres       taps   checks towards the sun at every step
+ *   stride    smaller steps are finer                 every  run the air every so many frames
+ *   parts     light is refreshed over this many frames
+ */
+export const QUALITY = {
+  low: { name: 'Low', grid: [160, 64, 160, 120], pixels: 2.3, cloud: 0.62, rays: 2, steps: 110, detail: 1, taps: 2, stride: 1.7, every: 2, parts: 2, pressure: 8 },
+  medium: { name: 'Medium', grid: [192, 80, 192, 100], pixels: 3.7, cloud: 0.8, rays: 2, steps: 150, detail: 2, taps: 2, stride: 1.3, every: 2, parts: 2, pressure: 10 },
+  high: { name: 'High', grid: [240, 96, 240, 80], pixels: 5.0, cloud: 1, rays: 2, steps: 200, detail: 2, taps: 4, stride: 1.0, every: 2, parts: 2, pressure: 12 },
+  ultra: { name: 'Ultra', grid: [320, 128, 320, 60], pixels: 9, cloud: 1, rays: 1.5, steps: 280, detail: 2, taps: 5, stride: 0.75, every: 2, parts: 4, pressure: 14 },
+};
+export const Y0 = 200;                       // bottom of the simulated air (m)
+export const GRID = { NX: 0, NY: 0, NZ: 0, CELL: 0, L: 0, H: 0 };
+let HEADER = '';
+export function setGrid([NX, NY, NZ, CELL]) {
+  Object.assign(GRID, { NX, NY, NZ, CELL, L: NX * CELL, H: NY * CELL });
+  HEADER = `const NX = ${NX}u; const NY = ${NY}u; const NZ = ${NZ}u;\nconst CELL = ${CELL}.0; const Y0 = ${Y0}.0;\n`;
+}
 
 const base = new URL('../shaders/', import.meta.url);
 const texts = new Map();
@@ -31,7 +50,7 @@ export class Kit {
     this.groups = new Map();
     this.ids = new WeakMap();
     this.nextId = 1;
-    this.problems = [];
+    this.problems = []; this.made = [];
   }
 
   async module(name) {
@@ -92,7 +111,7 @@ export class Kit {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
       ...extra,
     });
-    t.view = t.createView();
+    this.made.push(t); t.view = t.createView();
     return t;
   }
 
@@ -102,7 +121,7 @@ export class Kit {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC
         | (render ? GPUTextureUsage.RENDER_ATTACHMENT : 0),
     });
-    t.view = t.createView();
+    this.made.push(t); t.view = t.createView();
     return t;
   }
 
@@ -111,6 +130,7 @@ export class Kit {
   }
 
   storage(label, size, extra = 0) {
-    return this.device.createBuffer({ label, size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC | extra });
+    const b = this.device.createBuffer({ label, size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC | extra });
+    this.made.push(b); return b;
   }
 }

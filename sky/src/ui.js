@@ -1,4 +1,5 @@
 import { WEATHER, BRUSHES } from './presets.js';
+import { QUALITY } from './gpu.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -16,7 +17,9 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const SETTINGS = [
   ['cover', 'Cloud cover', 0, 1, 0.01, pct],
-  ['hold', 'Hold my drawings', 0, 1, 0.01, (v) => (v > 0.97 ? 'Forever' : v < 0.03 ? 'Nature decides' : pct(v))],
+  ['hold', 'Keep my changes', 0, 1, 0.01, (v) => (v > 0.97 ? 'Forever' : v < 0.03 ? 'Not at all' : v < 0.35 ? 'Briefly' : v < 0.7 ? 'For minutes' : 'Much longer')],
+  ['reach', 'Drawing distance', 800, 8000, 100, (v) => `${(v / 1000).toFixed(1)} km`],
+  ['speed', 'Flying speed', 20, 400, 10, (v) => `${Math.round(v * 3.6 / 10) * 10} km/h`],
   ['flow', 'Time flow', 0, 60, 1, (v) => (v === 0 ? 'Still' : v === 1 ? 'Real time' : `${v}× faster`)],
   ['turbulence', 'Turbulence', 0, 1.2, 0.01, pct],
   ['cirrus', 'High ice cloud', 0, 1, 0.01, pct],
@@ -31,6 +34,7 @@ const SETTINGS = [
 export class UI {
   constructor(app) {
     this.app = app; this.sky = app.canvas; this.ring = $('ring'); this.tint = 0; this.pointers = new Map();
+    if (matchMedia('(pointer: coarse)').matches) $('tip').textContent = 'Drag with one finger to draw. Use two to look around.';
     this.build(); this.listen(); this.sync();
   }
 
@@ -65,9 +69,10 @@ export class UI {
       l.querySelector('input').addEventListener('input', (e) => app.set(key, Number(e.target.value)));
       box.append(l);
     }
+    this.radio($('quality'), [['auto', 'Auto'], ...Object.entries(QUALITY).map(([id, q]) => [id, q.name])], 'quality', (id) => app.setQuality(id));
     const row = document.createElement('div'); row.className = 'row';
-    row.innerHTML = `<button type="button" id="sunward">Look at the sun</button><button type="button" id="newsky">Shuffle the clouds</button><button type="button" id="blank">Start with an empty sky</button><button type="button" id="bare">Hide controls</button><a href="../">How it works and progress</a>
-      <span class="keys"><kbd>1</kbd> to <kbd>6</kbd> tools, scroll for size, right-drag to look around, <kbd>Shift</kbd>+scroll to zoom, <kbd>Space</kbd> pause, <kbd>H</kbd> hide controls</span>`;
+    row.innerHTML = `<button type="button" id="sunward">Look at the sun</button><button type="button" id="home">Back down to the sea</button><button type="button" id="newsky">Shuffle the clouds</button><button type="button" id="blank">Start with an empty sky</button><button type="button" id="full">Full screen</button><button type="button" id="bare">Hide controls</button><a href="../">How it works and progress</a>
+      <span class="keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> fly, <kbd>E</kbd> up, <kbd>Q</kbd> down, <kbd>Shift</kbd> faster, right-drag to look around, <kbd>1</kbd> to <kbd>6</kbd> tools, scroll for size, <kbd>Shift</kbd>+scroll to zoom, <kbd>Space</kbd> pause, <kbd>H</kbd> hide controls, <kbd>F</kbd> full screen</span>`;
     box.append(row);
   }
 
@@ -118,10 +123,13 @@ export class UI {
     $('more').addEventListener('click', () => {
       const open = $('settings').hidden; $('settings').hidden = !open; $('more').setAttribute('aria-expanded', open);
     });
-    $('sunward').addEventListener('click', () => { const s = app.sunAt(app.state.hour); app.look.yaw = 0; app.set('facing', Math.round(s.azimuth) % 360); });
+    $('sunward').addEventListener('click', () => { const s = app.sunAt(app.state.hour); app.look.yaw = (s.azimuth - app.state.facing) * Math.PI / 180; app.look.pitch = Math.max(0, s.elevation * Math.PI / 180 - 0.3); });
+    $('home').addEventListener('click', () => { app.homing = true; });
     $('newsky').addEventListener('click', () => app.newSky());
     $('blank').addEventListener('click', () => app.blankSky());
     $('bare').addEventListener('click', () => this.bare());
+    $('full').hidden = !document.fullscreenEnabled; $('full').addEventListener('click', () => this.full());
+    document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
     $('unbare').addEventListener('click', () => this.bare());
 
     const wind = $('wind');
@@ -139,13 +147,20 @@ export class UI {
       e.preventDefault(); v = clamp(v, 0, 30); s.windX = Math.sin(a) * v; app.set('windZ', Math.cos(a) * v);
     });
 
+    const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+    addEventListener('keyup', (e) => app.keys.delete(e.code)); addEventListener('blur', () => app.keys.clear());
     addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); return; }
+      // In the Windows app the window goes full screen by itself. Browsers do this on their own.
+      const host = window.chrome?.webview; if (host && !e.repeat && (e.key === 'F11' || (e.altKey && e.key === 'Enter'))) { e.preventDefault(); host.postMessage('full'); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Arrow keys belong to a slider or button that has the focus, and fly everywhere else.
+      if (FLY.has(e.code) && !(e.code.startsWith('Arrow') && e.target.closest('input, button'))) { app.keys.add(e.code); if (!e.code.startsWith('Shift')) this.moved(); }
       const tool = TOOL_LIST[Number(e.key) - 1];
       if (tool) app.set('tool', tool[0]);
       else if (e.code === 'Space' && !e.target.closest('button')) { e.preventDefault(); app.set('paused', !app.state.paused); }
       else if (e.key.toLowerCase() === 'h') this.bare();
+      else if (e.key.toLowerCase() === 'f' && !e.repeat) this.full();
       else if (e.key === 'Escape' && document.documentElement.classList.contains('bare')) this.bare();
       else if (e.key === '[') app.set('size', clamp(app.state.size - 6, 20, 180));
       else if (e.key === ']') app.set('size', clamp(app.state.size + 6, 20, 180));
@@ -155,10 +170,13 @@ export class UI {
   span() { const [a, b] = [...this.pointers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
   look(dx, dy) {
     const l = this.app.look, k = 2 * this.app.view.tanY / this.app.height;
-    l.yaw = clamp(l.yaw - dx * k, -0.62, 0.62); l.pitch = clamp(l.pitch + dy * k, -0.12, 0.5);
+    l.yaw -= dx * k; l.pitch = clamp(l.pitch + dy * k, -1.75, 1.45); this.moved();
   }
-  zoom(f) { const l = this.app.look; l.zoom = clamp(l.zoom * f, 0.8, 4); }
+  /** The hint about flying has done its job once someone flies or looks around. */
+  moved() { $('tip').classList.add('gone'); }
+  zoom(f) { const l = this.app.look; l.zoom = clamp(l.zoom * f, 0.6, 4); }
   undo() { this.app.undo(); }
+  full() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); }
   syncUndo() { $('undo').disabled = !this.app.engine.undoStack.length; }
   strokeStarted() { this.syncUndo(); }
   bare() {
@@ -175,7 +193,7 @@ export class UI {
 
   sync() {
     const s = this.app.state;
-    for (const [host, v] of [['tool', s.tool], ['brush', s.brush], ['weather', s.weather]]) {
+    for (const [host, v] of [['tool', s.tool], ['brush', s.brush], ['weather', s.weather], ['quality', s.quality]]) {
       for (const b of this[host + 'Host'].children) { const on = b.dataset.id === v; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
     }
     $('brushes').hidden = s.tool !== 'draw';
@@ -187,6 +205,7 @@ export class UI {
       const d = SETTINGS.find((x) => x[0] === i.dataset.key); i.value = s[d[0]]; fill(i);
       i.previousElementSibling.textContent = d[5](s[d[0]]);
     }
+    const auto = $('quality').firstElementChild; auto.textContent = s.quality === 'auto' && this.app.engine ? `Auto (${QUALITY[this.app.engine.quality].name})` : 'Auto';
     const h = Math.floor(s.hour) % 24, m = Math.floor((s.hour % 1) * 60 + 0.01), text = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     $('hour').value = s.hour; $('hour').setAttribute('aria-valuetext', text);
     const now = $('now'); now.style.left = (s.hour / 24) * 100 + '%'; now.firstElementChild.textContent = text;
@@ -202,6 +221,8 @@ export class UI {
   // Colour the ground with the light that is falling on it.
   frame(dt) {
     this.tint -= dt; if (this.tint > 0) return; this.tint = 0.12;
+    const up = this.app.pos[1], high = up < 1000 ? `${Math.round(up / 10) * 10} m up` : `${(up / 1000).toFixed(1)} km up`;
+    if (high !== this.high) { this.high = high; $('height').textContent = high; }
     const { horizon, ambient, sun } = this.app.engine.pickResult;
     const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const tone = (c, Y, k) => {

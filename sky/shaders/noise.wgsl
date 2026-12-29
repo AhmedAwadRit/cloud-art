@@ -33,6 +33,11 @@ fn puffs(p0: vec3f, n: i32, salt: i32) -> f32 {
   return sat(1.0 - sqrt(d));
 }
 
+// Round domes that meet in sharp creases, like the heads of a cauliflower.
+fn domes(p0: vec3f, n: i32, salt: i32) -> f32 {
+  let c = 1.0 - puffs(p0, n, salt); return sat(1.08 - 1.12 * c * c);
+}
+
 @compute @workgroup_size(8, 8, 4)
 fn main(@builtin(global_invocation_id) id0: vec3u) {
   let id = id0 + vec3u(0u, 0u, slab.x);
@@ -43,8 +48,8 @@ fn main(@builtin(global_invocation_id) id0: vec3u) {
   let w0 = puffs(p, 4, 101) * 0.6 + puffs(p, 8, 102) * 0.28 + puffs(p, 16, 103) * 0.12;
   let shape = sat(remap(sat(pf + 0.5), 0.0, 1.0, w0 * 0.75, 1.0));
 
-  let bill = puffs(p, 5, 201) * 0.52 + puffs(p, 10, 202) * 0.30 + puffs(p, 20, 203) * 0.18;
-  let fine = puffs(p, 9, 301) * 0.48 + puffs(p, 18, 302) * 0.32 + puffs(p, 32, 303) * 0.20;
+  let bill = domes(p, 5, 201) * 0.52 + domes(p, 10, 202) * 0.30 + domes(p, 20, 203) * 0.18;
+  let fine = domes(p, 9, 301) * 0.48 + domes(p, 18, 302) * 0.32 + domes(p, 32, 303) * 0.20;
 
   // Wisps: ridged noise read through a swirling warp.
   let w = vec3f(perlin(p, 4, 401), perlin(p, 4, 402), perlin(p, 4, 403)) * 0.085;

@@ -2,12 +2,12 @@
 @group(0) @binding(1) var sGrid: sampler;
 @group(0) @binding(2) var sRep: sampler;
 @group(0) @binding(3) var lin: sampler;
-@group(0) @binding(4) var shapeT: texture_3d<f32>;   // distance, wispiness, rain, water
+@group(0) @binding(4) var shapeT: texture_3d<f32>;   // distance to the surface, wispiness, rain, thickness
 @group(0) @binding(5) var auxT: texture_3d<f32>;
 @group(0) @binding(6) var lightT: texture_3d<f32>;
 @group(0) @binding(7) var noiseT: texture_3d<f32>;
 @group(0) @binding(8) var skipT: texture_3d<f32>;
-@group(0) @binding(9) var farT: texture_3d<f32>;
+@group(0) @binding(9) var farT: texture_3d<f32>;     // the same three for the pattern beyond the simulated air
 @group(0) @binding(10) var farL: texture_3d<f32>;
 @group(0) @binding(11) var transT: texture_2d<f32>;
 @group(0) @binding(12) var multiT: texture_2d<f32>;
@@ -17,70 +17,125 @@
 @group(0) @binding(16) var outD: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(17) var<uniform> cursor: vec4f;
 @group(0) @binding(18) var<storage, read_write> pick: array<vec4f, 4>;
+@group(0) @binding(19) var farS: texture_3d<f32>;
 //#include atmo_lib
 
-struct Med { ext: f32, prof: f32, relief: f32, rain: f32 };
+const HORIZON = 62000.0;                             // clouds are drawn this far out (m)
+const BLOCK = 8.0 * CELL;
 
+// Where a point is in the simulated air and in the far pattern, and how much of each it gets.
+struct Place { uvw: vec3f, far: vec3f, keep: f32, w: f32 };
+fn placeOf(p: vec3f) -> Place {
+  var q = Place(gridUVW(p), vec3f(0.0), 1.0, nearness(p));
+  if (q.w < 1.0) {
+    let a = airOf(p).xz; let pat = patternAt(a, textureSampleLevel(noiseT, sRep, vec3f(a.x, 7000.0, a.y) / PATCH, 3.0));
+    q.far = vec3f(pat.x, q.uvw.y, pat.y); q.keep = pat.z;
+  }
+  return q;
+}
+fn surface(q: Place) -> vec4f {
+  var s = vec4f(-6.0, 0.0, 0.0, 0.0);
+  if (q.w > 0.0) { s = textureSampleLevel(shapeT, sGrid, q.uvw, 0.0); }
+  if (q.w < 1.0) { var f = textureSampleLevel(farT, sGrid, q.far, 0.0); f.x -= (1.0 - q.keep) * 7.0; s = mix(f, s, q.w); }
+  s.x -= smoothstep(0.93, 0.99, q.uvw.y) * 6.0;      // nothing pokes through the top of the block
+  return s;
+}
+fn lightAt(p: vec3f, w: f32) -> vec3f {
+  if (w >= 1.0) { return textureSampleLevel(lightT, sGrid, gridUVW(p), 0.0).xyz; }
+  let q = placeOf(p); var l = vec3f(0.0);
+  if (q.w > 0.0) { l += q.w * textureSampleLevel(lightT, sGrid, q.uvw, 0.0).xyz; }
+  if (q.w < 1.0) { l += (1.0 - q.w) * textureSampleLevel(farL, sGrid, q.far, 0.0).xyz; }
+  return l;
+}
+
+struct Med { ext: f32, gap: f32, nook: f32, rain: f32, deep: f32 };
 // Cloud at a point: the simulated water, carved by detail that travels with the flow.
-// prof runs from 0 at the outermost possible edge to 1 deep inside.
-fn medium(p: vec3f, lod: f32, full: bool) -> Med {
-  var m = Med(0.0, 0.0, 0.0, 0.0);
-  let uvw = gridUVW(p);
-  let s = textureSampleLevel(shapeT, sGrid, uvw, 0.0);
-  let fade = edgeFade(p);
-  m.rain = s.z * fade;
-  let d = s.x * 100.0 - (1.0 - fade) * 520.0;        // metres inside the smooth surface
-  if (d < -80.0) { return m; }
-  m.prof = sat((d + 80.0) / 420.0);
-  let a = textureSampleLevel(auxT, sGrid, uvw, 0.0);
-  let q = p - vec3f(F.drift.x, 0.0, F.drift.y) - a.xyz;
-  let n1 = textureSampleLevel(noiseT, sRep, q / 3200.0, lod);
-  // Cauliflower: puffs 640 m across carry puffs half that size, and so on down to 40 m, each about
-  // a third as deep as it is wide. bite is how many metres that carves off the smooth surface.
-  var bite = (0.60 - n1.g) * 700.0; var wisp = n1.a;
-  if (full) {
-    let n2 = textureSampleLevel(noiseT, sRep, q.yzx / 800.0 + 0.31, lod + 0.3);
-    bite += (0.60 - n2.g) * 190.0 + (0.60 - n2.b) * 70.0;
-    wisp = n1.a * 0.45 + n2.a * 0.55;
-  } else { bite += 35.0; wisp = wisp * 0.8 + 0.07; }
-  let big = clamp(s.w / 3.2, 0.25, 1.0);             // small clouds have small puffs
-  let b = sat(0.86 - bite / 330.0); let w = sat((wisp - 0.18) * 2.5);
-  // The bulk is knobbly; the thin outer rind frays, more so in sheltered hollows.
-  let k = max(sat(s.y), 0.30 * fall(-40.0, 70.0, d));
-  let carve = max(mix(bite - 60.0, (1.0 - w) * 440.0 - 110.0, k) * big, -78.0);
-  let e = smoothstep(0.0, mix(28.0, 210.0, k), d - carve);
-  m.relief = b;
-  m.ext = F.look.x * e * mix(0.40, 1.0, sat((d - carve) / 240.0)) * mix(1.0, 0.07, sqrt(k));
+// px is the size of a pixel there, in metres. gap is how far away the surface is.
+fn medium(p: vec3f, q0: Place, px: f32, detail: i32) -> Med {
+  let s = surface(q0); var m = Med(0.0, s.x * 100.0, 1.0, s.z, 0.0);
+  if (m.gap < -110.0 || q0.uvw.y < 0.0 || q0.uvw.y > 1.0) { return m; }
+  var a = vec4f(0.0); if (q0.w > 0.0) { a = textureSampleLevel(auxT, sGrid, q0.uvw, 0.0) * q0.w; }
+  var q = airOf(p) - a.xyz; q.y -= F.sim.w * 0.55;    // heads of cloud keep boiling upwards
+  let n1 = textureSampleLevel(noiseT, sRep, q / 3200.0, log2(max(px / 25.0, 1.0)));
+  // Swirl the lookup a little, so that puffs are never perfect balls.
+  q += (n1.rba - vec3f(0.68, 0.74, 0.44)) * vec3f(150.0, 70.0, 150.0);
+  let n2 = textureSampleLevel(noiseT, sRep, q.yzx / 800.0 + 0.31, log2(max(px / 6.2, 1.0)));
+  let big = clamp(s.w / 3.6, 0.28, 1.0);             // small clouds have small puffs
+  // 0 billowy, 1 wispy. Small scraps are always drying out, so they are ragged rather than round.
+  let k = sat(max(s.y, 0.8 * fall(0.35, 1.3, s.w)));
+  // Cauliflower: heads 640 m across carry heads half that size, and so on down to a few metres, each
+  // about a third as deep as it is wide. bite is how many metres they carve off the smooth surface.
+  let b1 = (1.0 - n1.g) * 440.0 * big; let b2 = (1.0 - n2.g) * 150.0 * mix(big, 1.0, 0.5); let b3 = (1.0 - n2.b) * 84.0;
+  // Boiling parts are crisp and knobbly, tired parts are smoother.
+  let crisp = mix(0.45, 1.25, smoothstep(0.30, 0.62, n1.a));
+  var b4 = 17.0; var w = n1.a * 0.42 + n2.a * 0.58;
+  if (detail > 1 && px < 14.0) {
+    let n3 = textureSampleLevel(noiseT, sRep, q.zxy / 190.0 + 0.57, log2(max(px / 1.5, 1.0)));
+    b4 = (1.0 - n3.g) * 46.0 + (1.0 - n3.b) * 19.0; w = w * 0.72 + n3.a * 0.28;
+  }
+  let puff = b1 + b2 + (b3 + b4) * crisp - 118.0 * big - 70.0;
+  let fray = (0.52 - w) * 560.0 * mix(big, 1.0, 0.4);
+  // The bulk is knobbly. The outermost rind frays, more so in sheltered hollows.
+  let rind = 0.18 * fall(-30.0, 80.0, m.gap);
+  let carve = mix(puff, fray, max(k, rind));
+  let d = m.gap - max(carve, -100.0);
+  m.gap = d; m.deep = d;
+  m.nook = sat(1.15 - (b1 * 0.55 + b2 + b3 * 1.2) / (190.0 * mix(big, 1.0, 0.35)));
+  if (d <= 0.0) { return m; }
+  let soft = mix(15.0, 60.0 + 170.0 * big, k) + px * 1.5;
+  // Rising air condenses more water the higher it gets above the cloud base, so bases are thin and
+  // grey while tops are dense and crisp.
+  let load = mix(0.16, 1.0, sat((p.y - F.opts.w + 90.0) / 520.0));
+  m.ext = F.look.x * smoothstep(0.0, soft, d) * mix(0.42, 1.0, sat(d / 220.0)) * load * mix(1.0, 0.15, sqrt(k));
   return m;
 }
+
 fn hg(mu: f32, g: f32) -> f32 { return (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * mu, 1e-4), 1.5)); }
 fn droplet(mu: f32, k: f32) -> f32 {                 // Jendersie & d'Eon (2023)
   let g = F.phase.y * k; let a = F.phase.z;
   let draine = hg(mu, g) * (1.0 + a * mu * mu) / (1.0 + a * (1.0 + 2.0 * g * g) / 3.0);
   return mix(hg(mu, min(F.phase.x, 0.985) * k), draine, F.phase.w);
 }
-// Sunlight inside cloud at optical depth tau: the direct beam, a few forward bounces, and
-// the diffuse glow of light that has bounced many times. Two-stream theory says that glow
-// fades like 1 / (1 + 3/4 (1 - g) tau), not exponentially, which is why clouds look lit from within.
-fn sunlight(tau: f32, ph: array<f32, 3>, thin: f32) -> f32 {
-  return ph[0] * exp(-tau) + thin * (0.75 * ph[1] * exp(-0.30 * tau) + 0.45 * ph[2] * exp(-0.09 * tau) + 0.165 / (1.0 + 0.085 * tau));
-}
-fn shadowPlane(p: vec3f) -> f32 {
-  let L = F.key.xyz; let q = p - L * ((p.y - BOX0.y) / max(L.y, 0.04));
-  let uv = vec2f((q.x + 15000.0) / 30000.0, (q.z + 8000.0) / 28000.0);
-  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return 1.0; }
-  return textureSampleLevel(shadowT, lin, uv, 0.0).x;
+// Sunlight inside cloud at optical depth tau. The direct beam fades fast. Light that has bounced a
+// few times still points roughly forwards and gets further. Light that has bounced many times
+// glows in every direction and fades like 1 / (1 + 3/4 (1 - g) tau), which is what two-stream
+// theory predicts and why thick clouds look lit from within.
+fn sunlight(tau: f32, ph: vec3f, thin: f32) -> f32 {
+  return ph.x * exp(-tau) + thin * (0.70 * ph.y * exp(-0.32 * tau) + 0.46 * ph.z * exp(-0.11 * tau)
+       + 0.075 * exp(-0.30 * tau) + 0.058 * exp(-0.07 * tau) + 0.055 / (1.0 + 0.12 * tau));
 }
 fn keyReach(p: vec3f) -> f32 {                       // share of key light that gets past the clouds
   if (F.key.y < 0.02) { return 1.0; }
-  let q = (p - BOX0) / BOXL;
-  if (all(q > vec3f(0.0)) && all(q < vec3f(1.0))) { return exp(-0.35 * textureSampleLevel(lightT, sGrid, gridUVW(p), 0.0).x); }
-  if (p.y >= BOX0.y) { let h = boxHit(p, F.key.xyz); if (h.y <= h.x) { return 1.0; } }
-  return shadowPlane(p);
+  if (p.y > Y0 && p.y < Y0 + BOXL.y) { return exp(-0.35 * lightAt(p, nearness(p)).x); }
+  if (p.y >= Y0) { return 1.0; }
+  let q = p - F.key.xyz * (p.y / max(F.key.y, 0.05));
+  let uv = (q.xz - F.cam.xz) / 38400.0 + 0.5;
+  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return 1.0; }
+  return textureSampleLevel(shadowT, lin, uv, 0.0).x;
 }
 fn dither(px: vec2u, frame: f32) -> f32 {
   let p = vec2f(px) + 5.588238 * (frame % 64.0);
   return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+// Follow the ray over the curve of the Earth.
+fn along(ro: vec3f, rd: vec3f, t: f32) -> vec3f { var p = ro + rd * t; p.y += t * t * (1.0 - rd.y * rd.y) / 12.72e6; return p; }
+fn slab(ro: vec3f, rd: vec3f) -> vec2f {             // where the ray enters and leaves the cloud layer
+  let dy = select(rd.y, select(-1e-5, 1e-5, rd.y >= 0.0), abs(rd.y) < 1e-5);
+  let a = (Y0 - ro.y) / dy; let b = (Y0 + BOXL.y - ro.y) / dy;
+  return vec2f(max(min(a, b), 0.0), min(max(a, b), HORIZON));
+}
+fn clearStep(p: vec3f, q: Place) -> f32 {            // how far it is safe to jump through clear air
+  var s = 1e6;
+  if (q.w > 0.0) {
+    let n = vec3f(textureDimensions(skipT));
+    s = (textureLoad(skipT, vec3i(vec3f(fract(q.uvw.x), sat(q.uvw.y) * 0.9999, fract(q.uvw.z)) * n), 0).x - 1.0) * BLOCK;
+    let e = abs(p.xz - F.cam.xz); s = min(s, max(NEAR0 * BOXL.x * 0.5 - max(e.x, e.y), 0.0) + 200.0);
+  }
+  if (q.w < 1.0) {
+    let n = vec3f(textureDimensions(farS));
+    s = min(s, (textureLoad(farS, vec3i(vec3f(fract(q.far.x), sat(q.uvw.y) * 0.9999, fract(q.far.z)) * n), 0).x - 1.0) * BLOCK * 0.75);
+  }
+  return s;
 }
 
 @compute @workgroup_size(8, 8)
@@ -90,45 +145,55 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let rd = viewDir(uv); let ro = F.cam.xyz;
   let jit = dither(id.xy, F.fwd.w);
   let mu = dot(rd, F.key.xyz);
-  var ph = array<f32, 3>(droplet(mu, 1.0), droplet(mu, 0.55), droplet(mu, 0.28));
+  let ph = vec3f(droplet(mu, 1.0), droplet(mu, 0.55), droplet(mu, 0.28));
+  let cone = 2.0 * F.up.w / F.res.w;                 // width of a pixel per metre of distance
+  let detail = i32(F.opts.x); let taps = i32(F.opts.y);
 
   var T = 1.0; var C = vec3f(0.0); var tw = 0.0; var ts = 0.0;
-  let hit = boxHit(ro, rd);
-  let skipDim = vec3i(textureDimensions(skipT));
+  let hit = slab(ro, rd);
+  let camR = RG + ro.y * 0.001;
   // Cloudy skies bounce light between clouds, which washes the blue out of the shade.
-  let grey = mix(0.62, 0.22, F.pFwd.w); let W = vec3f(0.2126, 0.7152, 0.0722);
+  let grey = mix(0.62, 0.20, F.pFwd.w); let W = vec3f(0.2126, 0.7152, 0.0722);
   let up = mix(amb[0].rgb, vec3f(dot(amb[0].rgb, W)), grey);
   let dn = mix(amb[1].rgb, vec3f(dot(amb[1].rgb, W)), grey) * F.pFwd.w;
-  let camR = RG + ro.y * 0.001;
+  // Sunlight is checked at a few points towards the sun, further and further apart.
+  let at = array<f32, 5>(9.0, 28.0, 66.0, 145.0, 300.0); let wide = array<f32, 5>(19.0, 26.0, 55.0, 110.0, 190.0);
+  let reach = select(select(110.0, 210.0, taps > 3), 400.0, taps > 4);
 
   if (hit.y > hit.x) {
-    var t = hit.x + jit * 60.0;
+    var t = hit.x + jit * clamp(hit.x * 0.004, 4.0, 90.0);
     for (var i = 0; i < i32(F.look.w); i++) {
-      if (t > hit.y || T < 0.01) { break; }
-      let p = ro + rd * t;
-      let g = fract(gridUVW(p));
-      let sk = textureLoad(skipT, min(vec3i(g * vec3f(skipDim)), skipDim - 1), 0).x;
-      if (sk < 0.02) { t += 270.0; continue; }
-      let lod = max(0.0, log2(t / 9000.0));
-      let m = medium(p, lod, true);
-      let rain = m.rain * 0.0016;
-      if (m.ext <= 0.0 && rain < 1e-5) { t += select(34.0, 75.0, m.prof <= 0.0) * (0.85 + 0.3 * jit); continue; }
-      let dt = 24.0 * mix(1.0, 2.6, 1.0 - T) * mix(1.0, 2.5, f32(m.ext <= 0.0));
+      if (t > hit.y || T < 0.008) { break; }
+      let p = along(ro, rd, t); let q = placeOf(p);
+      let jump = clearStep(p, q);
+      if (jump > 0.0) { t += max(jump, 60.0); continue; }
+      let px = t * cone;
+      let base = clamp(px * 2.6, 7.0, 80.0) * F.opts.z;
+      let m = medium(p, q, px, detail);
+      var rain = 0.0;
+      if (m.rain > 0.02) {                           // rain hangs in shafts, ice crystals in thin, leaning veils
+        let a = airOf(p); let icy = F.high.y * smoothstep(2400.0, 3400.0, p.y);
+        let f = textureSampleLevel(noiseT, sRep, vec3f(a.x + a.y * 0.35 * icy, a.y * 0.16, a.z) / mix(2600.0, 1500.0, icy), log2(max(px / 14.0, 1.0)));
+        rain = m.rain * mix(0.0016, 0.0009, icy) * mix(0.35, 1.0, 1.0 - icy) * smoothstep(0.30 * icy, 0.80, f.a * 0.7 + f.r * 0.3) * 1.7;
+      }
+      if (m.ext <= 0.0 && rain < 1e-5) { t += max(base, -m.gap * 0.62) * (0.9 + 0.2 * jit); continue; }
+      let dt = max(base * mix(1.0, 2.4, 1.0 - T), select(0.0, 50.0, m.ext <= 0.0));
       let ext = m.ext + rain;
 
-      let lv = textureSampleLevel(lightT, sGrid, gridUVW(p + F.key.xyz * 110.0), 0.0);
-      let lh = textureSampleLevel(lightT, sGrid, gridUVW(p), 0.0);
-      var tau = lv.x;
-      if (T > 0.12 && F.look.z > 0.0) {
-        let a = medium(p + F.key.xyz * 14.0, lod, true).ext;
-        let b = medium(p + F.key.xyz * 45.0, lod + 0.5, F.look.z > 1.5).ext;
-        tau += a * 30.0 + b * 60.0;
-      } else { tau += ext * 40.0; }
-      let thin = 1.0 - 0.62 * exp(-(ext * 55.0 + m.prof * 1.8));
+      var tau = 0.0;
+      if (T > 0.10) {
+        for (var k = 0; k < taps; k++) {
+          let pl = p + F.key.xyz * at[k] * (0.85 + 0.3 * jit);
+          tau += medium(pl, placeOf(pl), px + at[k] * 0.22, select(0, detail, k < 2)).ext * wide[k];
+        }
+      } else { tau = ext * reach * 0.6; }
+      let lh = lightAt(p, q.w);
+      tau += lightAt(p + F.key.xyz * reach, q.w).x * select(1.0, exp(-0.02 * px), px > 20.0);
+      // Near a surface facing you, light has had no room to bounce back yet, so edges look darker.
+      let thin = 1.0 - 0.55 * exp(-(ext * 26.0 + m.deep * 0.012));
       let sunT = trans(RG + p.y * 0.001, F.key.y);
-      var S = F.key.w * sunT * sunlight(tau, ph, thin) * mix(0.86, 1.03, m.relief);
-      let nook = mix(0.55, 1.08, smoothstep(0.05, 0.85, m.relief));
-      S += (up * lh.y + dn * lh.z * 0.85) * 0.66 * nook;
+      var S = F.key.w * sunT * sunlight(tau, ph, thin) * mix(0.66, 1.0, m.nook);
+      S += (up * lh.y + dn * lh.z * 0.85) * 0.62 * mix(0.42, 1.05, m.nook);
       if (F.flash.w > 0.0) {
         let fd = distance(p, F.flash.xyz);
         S += vec3f(0.72, 0.80, 1.0) * F.flash.w * exp(-fd / 850.0) / (1.0 + fd * fd / 160000.0);
@@ -136,39 +201,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let st = exp(-ext * dt); let w = T * (1.0 - st);
       C += S * w; ts += t * w; tw += w; T *= st;
       t += dt;
-    }
-  }
-
-  // Distant fields of cloud marching off to the horizon, beyond the simulated block.
-  if (T > 0.02 && F.env.z > 0.0 && rd.y > 0.004 && rd.y < 0.55) {
-    let t1 = min(80000.0, 5400.0 / rd.y); var t = max(9500.0, 800.0 / rd.y);
-    t += jit * 0.012 * t;
-    for (var i = 0; i < 90; i++) {
-      if (T < 0.02 || t > t1) { break; }
-      let fine = 90.0 + 0.0052 * t;
-      var p = ro + rd * t; p.y += t * t / (2.0 * 6.36e6);
-      let q = vec3f(p.x * 0.8387 + p.z * 0.5446 - F.misc.z, p.y - BOX0.y, -p.x * 0.5446 + p.z * 0.8387 - F.misc.w);
-      // Slide each strip of the repeating pattern sideways so it never lines up in rows.
-      let row = q.z / BOXL.z; let cut = fract(row);
-      let slide = rnd3(vec3i(i32(floor(row)), 5, 9)).x * BOXL.x;
-      // Look up a slightly different spot each frame. Averaged over frames this rounds off the
-      // 80 m steps of the grid, which would otherwise show as fine lines in distant clouds.
-      let at = (vec3f(q.x + slide, q.yz) + (fract(vec3f(3.71, 7.37, 11.93) * jit + f32(i) * 0.618) - 0.5) * CELL * 1.6) / BOXL;
-      let inside = all(abs(p.xz - vec2f(0.0, BOX0.z + BOXL.z * 0.5)) < vec2f(BOXL.x * 0.45, BOXL.z * 0.40));
-      let c = textureSampleLevel(farT, sGrid, at, 0.0).zy;
-      if (c.x < 0.03 || q.y > BOXL.y || inside) { t += fine * 2.6; continue; }
-      let gate = smoothstep(1.0 - F.env.z, 1.25 - F.env.z, textureSampleLevel(noiseT, sRep, vec3f(q.x, 9000.0, q.z) / 70400.0, 0.0).r + 0.32)
-               * smoothstep(0.0, 0.08, cut) * fall(0.92, 1.0, cut) * (1.0 - edgeFade(vec3f(p.x, 2000.0, p.z))) * smoothstep(9500.0, 11000.0, t);
-      let nn = textureSampleLevel(noiseT, sRep, q / 3200.0, clamp(log2(t / 9000.0) + 0.3, 0.0, 4.0));
-      let rel = sat((mix(nn.g, nn.a, c.y) - 0.30) * 2.4);
-      let d = sat(c.x / QREF) - (1.0 - gate) * 1.1 - (1.0 - rel) * 0.62;
-      let ext = 0.020 * smoothstep(0.0, 0.25, d);
-      if (ext <= 0.0) { t += fine; continue; }
-      let l = textureSampleLevel(farL, sGrid, at, 0.0);
-      let sunT = trans(RG + p.y * 0.001, F.key.y);
-      let S = F.key.w * sunT * sunlight(l.x + ext * 70.0, ph, 0.9) + (up * l.y + dn * l.z * 0.85) * 0.66 * mix(0.65, 1.05, rel);
-      let st = exp(-ext * fine); let w = T * (1.0 - st);
-      C += S * w; ts += t * w; tw += w; T *= st; t += fine;
     }
   }
 
@@ -181,7 +213,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     C = C * Ta + haze * (1.0 - T);
   }
   if (F.key.y > 0.02) {
-    let far = min(select(depth, 22000.0, T > 0.6), 4500.0 / max(rd.y, 0.05));
+    let ground = select(1e6, ro.y / max(-rd.y, 1e-4), rd.y < 0.0);
+    let far = min(min(select(depth, 22000.0, T > 0.6), ground), select(1e6, max(6000.0 - ro.y, 300.0) / max(rd.y, 0.05), rd.y > 0.0));
     let n = 10.0; let dt = far / n; let km = dt * 0.001;
     let pr = rayleighPhase(mu); let pm = miePhase(mu);
     var Tv = vec3f(1.0); var loss = vec3f(0.0);
@@ -201,16 +234,15 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(1)
 fn probe() {
   let rd = viewDir(cursor.xy); let ro = F.cam.xyz;
-  let hit = boxHit(ro, rd); var found = -1.0; var T = 1.0;
-  if (hit.y > hit.x) {
-    var t = hit.x;
-    for (var i = 0; i < 220; i++) {
-      if (t > hit.y) { break; }
-      let m = medium(ro + rd * t, 0.0, true);
-      T *= exp(-m.ext * 32.0);
-      if (T < 0.45) { found = t; break; }
-      t += 32.0;
-    }
+  let hit = slab(ro, rd); var found = -1.0; var T = 1.0; var t = hit.x;
+  for (var i = 0; i < 400; i++) {
+    if (t > min(hit.y, 9000.0)) { break; }
+    let p = along(ro, rd, t); let q = placeOf(p); let jump = clearStep(p, q);
+    if (jump > 0.0) { t += max(jump, 40.0); continue; }
+    let m = medium(p, q, 10.0, 1); let dt = max(24.0, -m.gap * 0.6);
+    T *= exp(-m.ext * dt);
+    if (T < 0.45) { found = t; break; }
+    t += dt;
   }
   pick[0] = vec4f(found, 1.0 - T, F.fwd.w, 0.0);
   pick[1] = amb[0]; pick[2] = amb[2]; pick[3] = amb[3];

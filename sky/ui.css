@@ -1,5 +1,5 @@
-/* Nothing sits on the sky. Every control lives in the ground beneath it, and the
-   ground takes its colour from the light above, hour by hour. */
+/* Every control lives in the ground beneath the sky, and the ground takes its colour from the
+   light above, hour by hour. Only one hint sits on the sky, until you first look around. */
 :root {
   --ground: #1c2b38; --ground-lit: #2c4051; --rule: #40566a; --ink: #eef4f8; --ink-soft: #b9c8d4; --sun: #ffe9c4; --on-sun: #1c2b38;
   --strip: 30px;
@@ -16,6 +16,10 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #ring.on { opacity: 0.55; }
 #ring.busy { opacity: 0.9; }
 
+#tip { position: fixed; left: 50%; top: 22px; translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); text-align: center; font-size: 15px; color: #fff; text-shadow: 0 0 2px rgb(0 0 0 / .5), 0 1px 10px rgb(0 0 0 / .55); pointer-events: none; transition: opacity 700ms, visibility 0s 700ms; }
+#tip.gone, html.bare #tip, html:not([data-state="ready"]) #tip { opacity: 0; visibility: hidden; }
+#tip kbd { font: inherit; font-weight: 600; }
+
 #ground { position: fixed; inset: auto 0 0; background: var(--ground); transition: transform 420ms cubic-bezier(.2,.8,.2,1); }
 html[data-state]:not([data-state="ready"]) #ground { visibility: hidden; }
 html.bare #ground { transform: translateY(calc(100% + 40px)); }
@@ -29,7 +33,7 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 #dayline { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #hour { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
 #now { position: absolute; inset: -5px auto 0 0; width: 3px; margin-left: -1.5px; background: #fff; pointer-events: none; box-shadow: 0 0 0 1px rgb(0 0 0 / .35); }
-#now span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 3px 8px 4px; background: var(--ground); border-radius: 5px 5px 0 0; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+#now span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 3px 8px 4px; min-width: 52px; text-align: center; background: var(--ground); border-radius: 5px 5px 0 0; font-weight: 500; white-space: nowrap; }
 #now.left span { left: -1px; transform: none; } #now.right span { left: auto; right: -1px; transform: none; }
 #hours:focus-within #now { background: var(--sun); }
 
@@ -46,9 +50,9 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 #hint { color: var(--ink-soft); text-wrap: balance; min-height: 1.35em; }
 #brushes { display: flex; gap: 12px; }
 .slide { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
-#brushes button, #weather button, #actions button { padding: 3px 0; color: var(--ink-soft); border-bottom: 2px solid transparent; }
-#brushes button:hover, #weather button:hover, #actions button:hover { color: var(--ink); }
-#brushes [aria-checked="true"], #weather [aria-checked="true"] { color: var(--ink); border-color: var(--sun); }
+#brushes button, #weather button, #actions button, #quality button { padding: 3px 0; color: var(--ink-soft); border-bottom: 2px solid transparent; }
+#brushes button:hover, #weather button:hover, #actions button:hover, #quality button:hover { color: var(--ink); }
+#brushes [aria-checked="true"], #weather [aria-checked="true"], #quality [aria-checked="true"] { color: var(--ink); border-color: var(--sun); }
 
 #weather { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; justify-content: start; gap: 4px 20px; margin-inline: auto; font-size: 15px; }
 #weather button { text-align: left; }
@@ -60,7 +64,7 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 #wind circle { stroke: var(--rule); stroke-width: 2; }
 #ticks { stroke: var(--rule); stroke-width: 2; }
 #vane path { stroke: var(--sun); stroke-width: 5; }
-#windtext { width: 74px; text-wrap: balance; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+#where { display: grid; gap: 2px; min-width: 108px; white-space: nowrap; color: var(--ink-soft); }
 
 #actions { display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-items: start; }
 #actions button:disabled { opacity: .45; cursor: default; }
@@ -70,10 +74,15 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 #settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px clamp(20px, 3vw, 48px); padding: 4px clamp(12px, 1.8vw, 28px) 20px; max-height: 46vh; overflow: auto; }
 #settings .slide { grid-template-columns: 1fr auto; gap: 0 10px; padding: 6px 0; }
 #settings .slide input { grid-column: 1 / -1; }
-#settings output { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+#settings output { color: var(--ink-soft); }
 #settings .row { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 6px 0; grid-column: 1 / -1; }
 #settings .row button, #settings .row a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 4px; }
 #settings .row button:hover, #settings .row a:hover { text-decoration-color: var(--sun); }
+#qualitybox { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; padding: 6px 0 8px; grid-column: 1 / -1; }
+#quality { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+#qualitybox p { color: var(--ink-soft); }
+html[data-busy] { cursor: progress; }
+html[data-busy] #quality { opacity: .5; pointer-events: none; }
 #settings kbd { font: inherit; color: var(--ink); }
 #settings .keys { color: var(--ink-soft); }
 
@@ -103,11 +112,11 @@ html[data-state="failed"] #notice .failed, html[data-state="lost"] #notice .lost
   #tools { width: 100%; justify-content: space-between; } #tools button { flex: 1; width: auto; }
   #brush { width: 100%; grid-template-columns: 1fr auto; align-items: center; } #hint { display: none; }
   #weather { width: 100%; display: flex; overflow-x: auto; gap: 18px; scrollbar-width: none; }
-  #windtext { width: auto; } #wind { width: 48px; height: 48px; }
+  #where { width: auto; } #wind { width: 48px; height: 48px; }
   #actions { display: flex; flex-wrap: wrap; flex: 1; gap: 2px 14px; justify-content: flex-end; }
 }
-@media (pointer: coarse) { #brushes button, #weather button, #actions button { padding: 9px 0; } #ring { display: none; } }
-@media (prefers-reduced-motion: reduce) { #ground, #notice { transition: none !important; } }
+@media (pointer: coarse) { #brushes button, #weather button, #actions button, #quality button { padding: 9px 0; } #ring { display: none; } }
+@media (prefers-reduced-motion: reduce) { #ground, #notice, #tip { transition: none !important; } }
 
 /* With the controls hidden, a way back waits at the bottom edge. It shows for a moment, then
    only under the pointer or on keyboard focus, so it never ends up in a picture. */

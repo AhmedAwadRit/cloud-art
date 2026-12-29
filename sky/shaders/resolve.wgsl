@@ -37,7 +37,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let cur = sum / ws; m1 /= 9.0; m2 /= 9.0;
   let sd = sqrt(max(m2 - m1 * m1, vec4f(0.0)));
 
-  let p = viewDir(uv) * depth - vec3f(F.drift.z, 0.0, F.drift.w);
+  // Where this bit of cloud was a frame ago, allowing for the wind and for the viewer moving.
+  let p = F.cam.xyz + viewDir(uv) * depth - vec3f(F.drift.z, 0.0, F.drift.w) - F.pcam.xyz;
   let z = dot(p, F.pFwd.xyz);
   let n = vec2f(dot(p, F.pRight.xyz) / (z * F.pRight.w), dot(p, F.pUp.xyz) / (z * F.pUp.w));
   let pu = vec2f(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5);

@@ -45,7 +45,8 @@ fn meter() {
   // Never expose so far that sunlit cloud burns out.
   let W = vec3f(0.2126, 0.7152, 0.0722);
   let white = 0.23 * dot(amb[3].rgb, W) + 0.8 * dot(amb[0].rgb, W);
-  let want = min(aim - avg, log2(1.50 / max(white, 1e-5)));
+  // Under heavy cloud there is no sunlit white in view, so the shutter may stay open longer.
+  let top = log2(0.84 / max(white, 1e-5)); let want = min(aim - avg, top + 1.9 * (1.0 - exp(-max(aim - avg - top, 0.0) / 2.6)));
   let snap = expo[1] < 0.5 || F.misc.y < 0.5;
   expo[0] = select(mix(expo[0], want, 0.045), want, snap); expo[1] = 1.0; expo[2] = avg;
 }
@@ -62,8 +63,8 @@ fn film(c0: vec3f) -> vec3f {
   let l0 = max(dot(c, vec3f(0.2126, 0.7152, 0.0722)), 1e-6);
   let l1 = 0.45 * pow(l0 / 0.45, 1.07);                // a little contrast around the mid grey
   c *= mix(l1 / l0, 1.0, smoothstep(0.4, 1.6, l0));
-  let x = min(c.r, min(c.g, c.b)); c -= select(0.04, x - 6.25 * x * x, x < 0.08);
-  let start = 0.66; let peak = max(c.r, max(c.g, c.b));
+  let x = min(c.r, min(c.g, c.b)); c -= 0.6 * select(0.04, x - 6.25 * x * x, x < 0.08);
+  let start = 0.60; let peak = max(c.r, max(c.g, c.b));
   if (peak >= start) {
     let d = 1.0 - start; let np = 1.0 - d * d / (peak + d - start);
     c *= np / peak; c = mix(vec3f(np), c, 1.0 / (0.22 * (peak - np) + 1.0));

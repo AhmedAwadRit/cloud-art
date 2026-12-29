@@ -1,18 +1,17 @@
 // Turns pointer movement into pushes, puffs and holes in the simulated air.
-import { GRID } from './gpu.js';
+import { GRID, Y0 } from './gpu.js';
 import { TOOLS } from './engine.js';
 import { BRUSHES, WEATHER } from './presets.js';
 
-const CANVAS_DISTANCE = 8600;   // where drawing happens when there is no cloud under the pointer (m)
 const STRETCH = { draw: 1.0, pull: 1.9, punch: 1, comb: 1.9, lift: 1.1, clear: 3.2 };
-const { NY, CELL, BOX0 } = GRID;
 
+const WARM = 11;                        // seconds that warmed air goes on rising after you let go
 const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const len = (a) => Math.hypot(a[0], a[1], a[2]);
 
 export class Hands {
   constructor(app) {
-    this.app = app; this.stroke = null; this.holes = []; this.liftUntil = 0;
+    this.app = app; this.stroke = null; this.holes = []; this.warm = null;
   }
 
   ray(x, y) {
@@ -23,21 +22,24 @@ export class Hands {
   }
 
   radiusAt(distance) {
-    return Math.max(CELL * 1.6, this.app.state.size * distance * 2 * this.app.view.tanY / this.app.height);
+    return Math.max(GRID.CELL * 1.5, this.app.state.size * distance * 2 * this.app.view.tanY / this.app.height);
   }
 
   point(x, y, distance) {
     const d = this.ray(x, y);
-    const p = add(this.app.view.pos, d, distance);
-    const top = BOX0[1] + NY * CELL - 500;
-    p[1] = Math.min(Math.max(p[1], BOX0[1] + 120), top);
+    // Overhead, the air simulated here runs out about 7.5 km up. Rather than flatten the drawing
+    // against that ceiling, bring it closer. The same goes for the sea when you look down.
+    const pos = this.app.view.pos, top = Y0 + GRID.H - 450, low = Y0 + 80;
+    if (d[1] > 0.01) distance = Math.min(distance, Math.max(400, (top - pos[1]) / d[1]));
+    if (d[1] < -0.01) distance = Math.min(distance, Math.max(400, (pos[1] - low) / -d[1]));
+    const p = add(pos, d, distance); p[1] = Math.min(Math.max(p[1], low), top);
     return { p, d };
   }
 
   begin(x, y) {
     const { app } = this, tool = app.state.tool;
     const found = app.engine.pickResult.distance;
-    let distance = CANVAS_DISTANCE;
+    let distance = app.state.reach;
     if (found > 0) distance = found + this.radiusAt(found) * (tool === 'draw' ? 0.35 : 0.55);
     app.engine.saveUndo();
     this.stroke = { tool, distance, x, y, lastX: x, lastY: y, seed: Math.random() * 40, born: performance.now() };
@@ -48,25 +50,28 @@ export class Hands {
   punch(x, y) {
     const { p, d } = this.point(x, y, this.stroke.distance);
     this.stroke.punchX = x; this.stroke.punchY = y;
-    this.holes.push({ p, d, radius: this.radiusAt(this.stroke.distance), age: 0, seed: Math.random() * 9, held: true });
+    this.holes.push({ p, d, radius: this.radiusAt(this.stroke.distance), deep: 3200, age: 0, seed: Math.random() * 9, held: true });
   }
 
   move(x, y) { if (this.stroke) { this.stroke.x = x; this.stroke.y = y; } }
 
   end() {
     this.holes.forEach((h) => { h.held = false; });
-    if (this.stroke?.tool === 'lift') this.liftUntil = performance.now() + 9000;
+    // Warm ground keeps feeding a cloud long after it first starts to rise.
+    if (this.warm) this.warm.left = WARM;
     this.stroke = null;
   }
 
   /** Let go of everything at once, including holes still opening and air still rising. */
-  cancel() { this.stroke = null; this.holes = []; this.liftUntil = 0; }
+  cancel() { this.stroke = null; this.holes = []; this.warm = null; }
 
   /** Everything the hands do this frame, as a list of small steps for the simulation. */
   collect(realDt) {
     const out = [], s = this.stroke, st = this.app.state;
     if (s) {
-      const a = this.point(s.lastX, s.lastY, s.distance), b = this.point(s.x, s.y, s.distance);
+      // The last point is kept in the sky, not on the screen, so you can fly and draw at once.
+      const b = this.point(s.x, s.y, s.distance), a = { p: s.lastP ?? this.point(s.lastX, s.lastY, s.distance).p };
+      s.lastP = [...b.p];
       const radius = this.radiusAt(s.distance), brush = BRUSHES[st.brush];
       const base = {
         tool: TOOLS[s.tool], radius, axis: b.d, stretch: STRETCH[s.tool], strength: st.strength,
@@ -81,12 +86,18 @@ export class Hands {
       } else {
         s.origin ??= a.p;
         if (s.tool === 'lift') {                         // warm the air under the pointer, below cloud base
-          base.warmth = WEATHER[st.weather].seed.base; base.stretch = 1;
+          base.warmth = WEATHER[st.weather].seed.base; base.stretch = 1; base.radius *= 2.2;
           a.p[1] = b.p[1] = Math.min(b.p[1], base.warmth - 250);
+          s.heat = (s.heat ?? 0) + realDt; base.wisp = 1 - Math.exp(-s.heat / 3);
+          this.warm = { piece: { ...base, a: b.p, b: b.p }, heat: s.heat, left: WARM };
         }
         out.push({ ...base, a: a.p, b: b.p, origin: s.origin, comb: s.tool === 'draw' ? brush.wisp * 0.8 : 0 });
       }
       s.lastX = s.x; s.lastY = s.y;
+    }
+    if (!s && this.warm) {
+      const w = this.warm; w.left -= realDt; w.heat += realDt * 0.5; w.piece.wisp = 1 - Math.exp(-w.heat / 3); if (w.left <= 0) this.warm = null;
+      else out.push({ ...w.piece, strength: w.piece.strength * Math.min(1, w.left / WARM * 1.4), realDt });
     }
     // A punch opens fast, then the rim keeps easing outwards for as long as it is held.
     this.holes = this.holes.filter((h) => h.age < 0.45 || h.held);
@@ -95,11 +106,11 @@ export class Hands {
       const rate = h.age < 0.45 ? 3.4 * (1 - h.age / 0.6) : 0.25;
       out.push({
         tool: TOOLS.punch, a: h.p, b: h.p, axis: h.d, radius: h.radius, stretch: 1, seed: h.seed, realDt,
-        strength: Math.min(1, 14 * realDt), hole: h.radius * h.radius * rate * realDt, wisp: 0, water: 0, lumps: 0, warmth: 0,
+        strength: Math.min(1, 14 * realDt), hole: h.radius * h.radius * rate * realDt, wisp: 0, water: 0, lumps: 0, warmth: h.deep,
       });
     }
     return out;
   }
 
-  get lifting() { return this.stroke?.tool === 'lift' || performance.now() < this.liftUntil; }
+  get lifting() { return this.stroke?.tool === 'lift' || !!this.warm; }
 }

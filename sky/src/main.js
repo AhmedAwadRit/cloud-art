@@ -2,6 +2,7 @@ import { Engine } from './engine.js';
 import { Hands } from './hands.js';
 import { UI } from './ui.js';
 import { WEATHER } from './presets.js';
+import { QUALITY } from './gpu.js';
 import { sunPosition } from './physics.js';
 
 const RAD = Math.PI / 180;
@@ -9,11 +10,13 @@ const params = new URLSearchParams(location.search);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+const START = [0, 150, 0], CEILING = 7300;
+
 export const DEFAULTS = {
   weather: 'fair', tool: 'draw', brush: 'puffy', size: 46, strength: 1,
   hour: 16.2, day: 110, latitude: 36, facing: 335,
-  windX: 3, windZ: 0.7, flow: 10, hold: 0.85, turbulence: 0.35,
-  cover: 0.5, haze: 0.9, cirrus: 0.22, rain: 0, convection: 0.5, droplet: 14, water: 0.45, far: 0.62,
+  windX: 3, windZ: 0.7, flow: 10, hold: 0.5, turbulence: 0.35, reach: 4200, speed: 90,
+  cover: 0.5, haze: 0.9, cirrus: 0.22, rain: 0, convection: 0.5, droplet: 14, water: 0.45, far: 0.62, ice: 0,
   exposure: 0, paused: false, quality: 'auto',
 };
 
@@ -22,21 +25,27 @@ class App {
     this.state = { ...DEFAULTS };
     for (const [k, v] of params) if (k in DEFAULTS) this.state[k] = typeof DEFAULTS[k] === 'number' ? Number(v) : typeof DEFAULTS[k] === 'boolean' ? v !== 'false' : v;
     this.look = { yaw: 0, pitch: 0, zoom: 1 };
+    this.pos = [...START]; this.speed = [0, 0, 0]; this.keys = new Set();
+    if (params.has('at')) this.pos = params.get('at').split(',').map(Number);
+    if (params.has('turn')) [this.look.yaw, this.look.pitch] = params.get('turn').split(',').map((v) => Number(v) * RAD);
     this.eased = {}; this.pointer = null; this.flash = { pos: [0, 2500, 8500], power: 0, queue: [] };
-    this.scale = Number(params.get('scale')) || 0.75; this.fixedScale = params.has('scale');
+    this.scale = Number(params.get('scale')) || 1; this.fixedScale = params.has('scale');
     this.slow = 0; this.fast = 0;
   }
 
   async start() {
     this.canvas = document.getElementById('sky');
     try {
-      this.engine = await Engine.create(this.canvas, document.getElementById('dayline'));
+      this.gpu = await Engine.connect();
+      if (!params.has('quality')) try { this.state.quality = localStorage.getItem('cloud-art-quality') ?? 'auto'; } catch { /* private browsing */ }
+      if (this.state.quality !== 'auto' && !QUALITY[this.state.quality]) this.state.quality = 'auto';
+      this.engine = await Engine.create(this.gpu, this.canvas, document.getElementById('dayline'), this.level());
     } catch (err) {
       console.error(err);
       document.documentElement.dataset.state = err.code === 'no-webgpu' ? 'unsupported' : 'failed';
       return;
     }
-    this.engine.lost.then((i) => { if (i.reason !== 'destroyed') document.documentElement.dataset.state = 'lost'; });
+    this.gpu.device.lost.then((i) => { if (i.reason !== 'destroyed') document.documentElement.dataset.state = 'lost'; });
     this.hands = new Hands(this);
     this.applyWeather(this.state.weather, { keep: params.has('cover'), instant: true });
     this.ui = new UI(this);
@@ -45,6 +54,30 @@ class App {
     this.last = performance.now();
     if (!params.has('manual')) requestAnimationFrame((t) => this.tick(t));
     document.documentElement.dataset.state = 'ready';
+  }
+
+  /** The quality level in use. Auto goes by how fast this graphics card got through the first job. */
+  level() {
+    if (this.state.quality !== 'auto') return this.state.quality;
+    const ms = this.gpu.bakeMs; this.auto ??= ms < 9 ? 'ultra' : ms < 18 ? 'high' : ms < 34 ? 'medium' : 'low';
+    return this.auto;
+  }
+
+  /** Switch level. The air is resampled onto the new grid, so the sky and drawings carry over. */
+  async setQuality(name) {
+    this.state.quality = name; this.ui?.sync();
+    try { localStorage.setItem('cloud-art-quality', name); } catch { /* private browsing */ }
+    if (this.changing || this.level() === this.engine.quality) { if (!this.changing) this.layout(); return; }
+    this.changing = true; const root = document.documentElement; root.dataset.busy = 'true';
+    await new Promise((r) => setTimeout(r, 60));
+    try {
+      this.hands.cancel();
+      const next = await Engine.create(this.gpu, this.canvas, document.getElementById('dayline'), this.level(), this.engine);
+      this.engine = next; this.scale = this.fixedScale ? this.scale : 1; this.slow = this.fast = 0;
+      this.engine.setAir(WEATHER[this.state.weather].air); this.applyPattern(); this.layout(); this.updateDay();
+    } catch (err) { console.error(err); root.dataset.state = 'failed'; }
+    this.changing = false; delete root.dataset.busy; this.ui?.sync();
+    if (this.level() !== this.engine.quality) this.setQuality(this.state.quality);
   }
 
   applyWeather(name, { instant = false } = {}) {
@@ -107,8 +140,8 @@ class App {
   layout() {
     this.width = innerWidth; this.height = innerHeight;
     // Enough pixels to look sharp, but never so many that the sky stutters.
-    const dpr = Math.min(devicePixelRatio || 1, Number(params.get('dpr')) || Math.max(1, Math.min(1.5, Math.sqrt(2.3e6 / (this.width * this.height)))));
-    this.engine.resize(this.width * dpr, this.height * dpr, this.scale / dpr);
+    const q = this.engine.q, dpr = Math.min(devicePixelRatio || 1, Number(params.get('dpr')) || Math.max(0.5, Math.sqrt(q.pixels * 1e6 / (this.width * this.height))));
+    this.engine.resize(this.width * dpr, this.height * dpr, q.cloud * this.scale);
     const strip = document.getElementById('dayline');
     if (strip.clientWidth) {
       strip.width = Math.min(1600, Math.round(strip.clientWidth * dpr)); strip.height = Math.round(strip.clientHeight * dpr);
@@ -133,7 +166,25 @@ class App {
     const f = ((this.ground ?? this.groundHeight) + this.height * 0.045) / this.height;
     const p = Math.atan(Math.max(Math.tan(22.5 * RAD), 0.30 / aspect) * (1 - 2 * f)) + pitch;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(p), sp = Math.sin(p);
-    return { pos: [0, 150, 0], fwd: [sy * cp, sp, cy * cp], right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp], tanX, tanY };
+    return { pos: [...this.pos], fwd: [sy * cp, sp, cy * cp], right: [cy, 0, -sy], up: [-sy * sp, cp, -cy * sp], tanX, tanY };
+  }
+
+  /** W A S D fly where you look, E and Q go up and down, Shift is five times faster. */
+  fly(dt) {
+    const k = this.keys, on = (...c) => c.some((x) => k.has(x)) ? 1 : 0;
+    const ahead = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), rise = on('KeyE') - on('KeyQ');
+    const { fwd, right } = this.view ?? this.buildView(), v = this.state.speed * (on('ShiftLeft', 'ShiftRight') ? 5 : 1);
+    const n = Math.max(1, Math.hypot(ahead, side, rise)), ease = 1 - Math.exp(-dt * 3.2);
+    for (let i = 0; i < 3; i++) {
+      const goal = (fwd[i] * ahead + right[i] * side + (i === 1 ? rise : 0)) * v / n;
+      this.speed[i] += (goal - this.speed[i]) * ease; if (Math.abs(this.speed[i]) < 0.02 && goal === 0) this.speed[i] = 0;
+      this.pos[i] += this.speed[i] * dt;
+    }
+    if (this.homing) {
+      const e = 1 - Math.exp(-dt * 2.6); this.pos[1] += (START[1] - this.pos[1]) * e; this.look.pitch *= 1 - e;
+      if (Math.abs(this.pos[1] - START[1]) < 2 || ahead || side || rise) this.homing = false;
+    }
+    this.pos[1] = clamp(this.pos[1], 8, CEILING);
   }
 
   ease(key, goal, dt, rate = 3) {
@@ -145,7 +196,8 @@ class App {
     const f = this.flash;
     if (this.state.weather === 'storm' && !this.state.paused && Math.random() < dt * 0.16) {
       const n = 2 + Math.floor(Math.random() * 3); let t = 0;
-      f.pos = [-2500 + Math.random() * 3600, 1500 + Math.random() * 2200, 7600 + Math.random() * 1400];
+      const { fwd } = this.view, away = 5200 + Math.random() * 2600, a = Math.atan2(fwd[0], fwd[2]) + (Math.random() - 0.5) * 0.9;
+      f.pos = [this.pos[0] + Math.sin(a) * away, 1500 + Math.random() * 2600, this.pos[2] + Math.cos(a) * away];
       f.queue = Array.from({ length: n }, () => ({ t: (t += 0.03 + Math.random() * 0.12), p: 0.4 + Math.random() }));
       f.clock = 0;
     }
@@ -156,8 +208,7 @@ class App {
 
   tick(now) {
     const real = clamp((now - this.last) / 1000, 0.001, 0.05); this.last = now;
-    this.step(real);
-    this.adapt();
+    if (!this.changing) { this.step(real); this.adapt(); }
     requestAnimationFrame((t) => this.tick(t));
   }
 
@@ -165,7 +216,7 @@ class App {
     const s = this.state;
     // With the controls hidden, the horizon settles near the bottom edge.
     this.ground = this.ease('ground', document.documentElement.classList.contains('bare') ? 0 : this.groundHeight, real, 5);
-    this.view = this.buildView();
+    this.fly(real); this.view = this.buildView();
     const hour = this.ease('hour', s.hour, real, 5), jump = hour !== s.hour;
     const sunP = this.sunAt(hour), moonP = sunPosition({ hour: (hour + 11.1) % 24, day: (s.day + 182) % 365, latitude: s.latitude });
     const sun = this.direction(sunP.elevation, sunP.azimuth), moon = this.direction(moonP.elevation, moonP.azimuth);
@@ -191,7 +242,8 @@ class App {
       realDt: real, dt: Math.min(real * flow, 3.2), driftDt: Math.min(real * drift, 3.2), wind: [this.ease('wx', s.windX, real, 2), this.ease('wz', s.windZ, real, 2)],
       hold: s.hold, turbulence: s.turbulence, convection: s.convection, rain: s.rain, nature: 1 / 520,
       far: this.ease('far', s.far, real, 1.2), droplet: this.ease('droplet', s.droplet, real), water: this.ease('water', s.water, real),
-      lightSteps: 1, maxSteps: 130, pressureSteps: 9, flash: this.lightning(real),
+      ice: s.ice, flash: this.lightning(real),
+      base: [1, 3].includes(WEATHER[s.weather].seed.kind) ? WEATHER[s.weather].seed.base : -1000,
     };
     const cursor = this.pointer ? [this.pointer.x / this.width, this.pointer.y / this.height] : [0.5, 0.4];
     this.engine.render(this.view, sky, world, pieces, cursor);
@@ -201,18 +253,20 @@ class App {
 
   // Wiping the sky clean: a wide sweep of dry air across the whole block.
   sweepPieces(real) {
-    const x = -9000 + (1.2 - this.sweep) / 1.2 * 18000;
-    return [0, 1].map((k) => ({ tool: 6, a: [x, 2800, 7000 + k * 3000], b: [x + 1400, 2800, 7000 + k * 3000], axis: [0, 1, 0], stretch: 1.6, radius: 4200, strength: 3, wisp: 0, water: 0, lumps: 0, warmth: 0, seed: 0, realDt: real }));
+    const x = -10500 + (1.2 - this.sweep) / 1.2 * 21000, [px, , pz] = this.pos;
+    return [-7000, -2400, 2400, 7000].map((z) => ({ tool: 6, a: [px + x, 3600, pz + z], b: [px + x + 1600, 3600, pz + z], axis: [0, 1, 0], stretch: 1.6, radius: 4400, strength: 3, wisp: 0, water: 0, lumps: 0, warmth: 0, seed: 0, realDt: real }));
   }
 
   // Trade sharpness for smoothness, using measured graphics time.
   adapt() {
     if (this.fixedScale || this.state.quality !== 'auto' || !this.engine.gpuMs) return;
-    const ms = this.engine.gpuMs;
+    const ms = this.engine.gpuMs, steps = [0.6, 0.72, 0.86, 1], i = steps.indexOf(this.scale);
     this.slow = ms > 15.5 ? this.slow + 1 : 0; this.fast = ms < 10 ? this.fast + 1 : 0;
-    const steps = [0.4, 0.5, 0.62, 0.75, 0.9, 1.0]; const i = steps.indexOf(this.scale);
-    if (this.slow > 90 && i > 0) { this.scale = steps[i - 1]; this.slow = 0; this.engine.gpuMs = 0; this.layout(); }
-    if (this.fast > 420 && i < steps.length - 1) { this.scale = steps[i + 1]; this.fast = 0; this.engine.gpuMs = 0; this.layout(); }
+    const go = (k) => { this.scale = steps[k]; this.slow = this.fast = 0; this.engine.gpuMs = 0; this.layout(); };
+    if (this.slow > 90) {
+      const names = Object.keys(QUALITY), at = names.indexOf(this.engine.quality);
+      if (i > 0) go(i - 1); else if (at > 0 && ms > 20) { this.auto = names[at - 1]; this.slow = 0; this.setQuality('auto'); }
+    } else if (this.fast > 420 && i < steps.length - 1) go(i + 1);
   }
 
   async savePicture() {
@@ -225,4 +279,4 @@ class App {
 
 const app = new App();
 window.cloudArt = app;
-app.start();
+app.ready = app.start();

@@ -1,4 +1,4 @@
-// Shared by every shader. Grid constants (NX, NY, NZ, CELL, BOX0) are prepended by gpu.js.
+// Shared by every shader. Grid constants (NX, NY, NZ, CELL, Y0) are prepended by gpu.js.
 const PI = 3.14159265359;
 const DIM = vec3f(f32(NX), f32(NY), f32(NZ));
 const BOXL = DIM * CELL;
@@ -21,9 +21,12 @@ struct Frame {
   env: vec4f,        // settle rate, nature rate, far cloud amount, haze
   phase: vec4f,      // droplet phase function: gHG, gD, alpha, wD
   look: vec4f,       // extinction per metre, exposure compensation, light steps, max steps
-  high: vec4f,       // cirrus amount, unused, star rotation, latitude (rad)
+  high: vec4f,       // cirrus amount, supercooled layer?, star rotation, latitude (rad)
   flash: vec4f,      // lightning position, strength
-  misc: vec4f,       // compass facing (rad), history valid, dawn/dusk switch, moon lit
+  misc: vec4f,       // compass facing (rad), history valid, unused
+  pcam: vec4f,       // last frame's position (m), wind at the sea (m/s)
+  air: vec4f,        // camera within the drifting air: now (x,z), at the last weather step (x,z)
+  opts: vec4f,       // detail level, light samples, step length, cloud base (m)
 };
 @group(0) @binding(0) var<uniform> F: Frame;
 
@@ -40,22 +43,27 @@ fn pcg3(v0: vec3u) -> vec3u {
 }
 fn rnd3(p: vec3i) -> vec3f { return vec3f(pcg3(bitcast<vec3u>(p))) * (1.0 / 4294967296.0); }
 
-// World metres -> grid texture coordinates. The grid rides along with the wind.
-fn gridUVW(p: vec3f) -> vec3f {
-  return (p - BOX0 - vec3f(F.drift.x, 0.0, F.drift.y)) / BOXL;
+// The clouds live in air that drifts with the wind. The simulated block is 19.2 km across, wraps
+// round at its sides and always has the viewer at its centre: as you fly, or as the wind blows,
+// air left behind is recycled as new air ahead.
+fn airOf(p: vec3f) -> vec3f { return p - vec3f(F.drift.x, 0.0, F.drift.y); }
+fn gridUVW(p: vec3f) -> vec3f { return (airOf(p) - vec3f(0.0, Y0, 0.0)) / BOXL; }
+fn tileOf(c: vec2f, viewer: vec2f) -> vec2f { return round((viewer - c) / BOXL.xz); }
+fn cellAir(id: vec3u) -> vec3f {                     // where a cell is, in metres of drifting air
+  let c = (vec3f(id) + 0.5) * CELL; let k = tileOf(c.xz, F.air.xy) * BOXL.xz;
+  return vec3f(c.x + k.x, Y0 + c.y, c.z + k.y);
 }
-// Clouds fade out at the walls of the simulated block of air.
-fn edgeFade(p: vec3f) -> f32 {
-  let q = (p - BOX0) / BOXL;
-  let x = smoothstep(0.0, 0.05, q.x) * fall(0.95, 1.0, q.x);
-  let z = smoothstep(0.0, 0.10, q.z) * fall(0.90, 1.0, q.z);
-  return x * z * fall(0.96, 1.0, q.y) * step(0.0, q.y);
+// 1 in the simulated air around the viewer, 0 in the distance, where the pattern takes over.
+const NEAR0 = 0.84; const NEAR1 = 0.96;
+fn nearness(p: vec3f) -> f32 {
+  let q = abs(p.xz - F.cam.xz) / (BOXL.xz * 0.5); return fall(NEAR0, NEAR1, max(q.x, q.y));
 }
-fn boxHit(o: vec3f, d: vec3f) -> vec2f {
-  let inv = 1.0 / select(d, vec3f(1e-6), abs(d) < vec3f(1e-6));
-  let a = (BOX0 - o) * inv; let b = (BOX0 + BOXL - o) * inv;
-  let lo = min(a, b); let hi = max(a, b);
-  return vec2f(max(max(lo.x, lo.y), max(lo.z, 0.0)), min(hi.x, min(hi.y, hi.z)));
+// The pattern of clouds repeats every 19.2 km. Bending it, and thinning it in places, hides that.
+// n is a blurred noise lookup at air / PATCH: any finer and it would squeeze clouds out of shape. Returns the place in the pattern (x, z) and how much is kept.
+const PATCH = 76800.0;
+fn patternAt(air: vec2f, n: vec4f) -> vec3f {
+  let keep = mix(smoothstep(0.67, 0.75, n.g), 1.0, smoothstep(0.7, 1.0, F.env.z));
+  return vec3f((air + (n.ra - vec2f(0.68, 0.44)) * 7000.0) / BOXL.xz, keep);
 }
 fn viewDir(uv: vec2f) -> vec3f {
   let n = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);

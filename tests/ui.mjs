@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { open } from '../tools/capture.mjs';
 
-const page = await open({ size: '1280x800', url: (process.env.BASE ?? 'http://localhost:5173/sky/') + '?scale=0.3&dpr=1' });
+const page = await open({ size: '1280x800', url: (process.env.BASE ?? 'http://localhost:5173/sky/') + '?scale=0.4&dpr=0.6&quality=low' });
 let failed = 0;
 const check = async (name, fn) => {
   try { const note = await fn(); console.log(`ok    ${name}${note ? ` (${note})` : ''}`); }
@@ -67,6 +67,18 @@ try {
     const a = await page.eval('({ ...cloudArt.look })'); await drag('#sky', [0.5, 0.5], [0.4, 0.6], 'right'); await wheel(-400, 8);
     const b = await page.eval('({ ...cloudArt.look })'); assert.ok(b.yaw !== a.yaw && b.pitch !== a.pitch && b.zoom > a.zoom, JSON.stringify([a, b]));
   });
+  await check('W A S D and E fly, and letting go stops you', async () => {
+    const hold = async (code, ms) => { await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key: code.slice(3).toLowerCase() }); await page.sleep(ms); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: code.slice(3).toLowerCase() }); };
+    const pos = () => page.eval('[...cloudArt.pos]'), rise = await (async () => { const a = await pos(); await hold('KeyE', 500); return (await pos())[1] - a[1]; })();
+    await page.eval('cloudArt.look.yaw = 0; cloudArt.look.pitch = 0'); const a = await pos(); await hold('KeyW', 500); const b = await pos(); await hold('KeyD', 500); const c = await pos(); await page.sleep(1600); const d = await pos(); await page.sleep(300); const e = await pos();
+    assert.ok(rise > 5 && b[2] > a[2] + 5 && c[0] > b[0] + 5, JSON.stringify([rise, a, b, c])); assert.ok(Math.hypot(e[0] - d[0], e[1] - d[1], e[2] - d[2]) < 1, 'still drifting');
+    assert.equal(await page.eval("document.getElementById('tip').classList.contains('gone')"), true); return `${Math.round(Math.hypot(e[0], e[2]))} m away, ${await page.eval("document.getElementById('height').textContent")}`;
+  });
+  await check('quality levels switch from the settings', async () => {
+    await page.eval("document.getElementById('settings').hidden = false; cloudArt.layout()");
+    for (const [id, cell] of [['medium', 100], ['low', 120]]) { await click(`#quality [data-id="${id}"]`); for (let i = 0; i < 40 && await page.eval('!!cloudArt.changing'); i++) await page.sleep(100); assert.equal(await page.eval('cloudArt.engine.grid.CELL'), cell); assert.equal(await page.eval(`document.querySelector('#quality [data-id="${id}"]').getAttribute('aria-checked')`), 'true'); }
+    await page.eval("document.getElementById('settings').hidden = true; localStorage.removeItem('cloud-art-quality')");
+  });
   await check('two fingers look and zoom without leaving a mark', async () => {
     const touch = (type, ...p) => page.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) });
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
@@ -94,7 +106,7 @@ try {
       await cloudArt.savePicture(); HTMLAnchorElement.prototype.click = real; const b = await (await fetch(got.href)).blob(), i = await createImageBitmap(b);
       const c = new OffscreenCanvas(64, 40).getContext('2d'); c.drawImage(i, 0, 0, 64, 40); const d = c.getImageData(0, 0, 64, 40).data; let lo = 255, hi = 0; for (let k = 0; k < d.length; k += 4) { lo = Math.min(lo, d[k + 1]); hi = Math.max(hi, d[k + 1]); }
       return { name: got.download, w: i.width, h: i.height, kb: b.size >> 10, lo, hi }; })()`);
-    assert.ok(r.w >= 1270 && r.hi - r.lo > 30, JSON.stringify(r)); return `${r.name}, ${r.w}x${r.h}, ${r.kb} KB`;
+    assert.ok(r.w === (await page.eval("cloudArt.canvas.width")) && r.hi - r.lo > 30, JSON.stringify(r)); return `${r.name}, ${r.w}x${r.h}, ${r.kb} KB`;
   });
   await check('Shuffle really moves the clouds', async () => {
     const r = await page.eval(`(async () => { const e = cloudArt.engine, wait = (ms) => new Promise((r) => setTimeout(r, ms)); cloudArt.applyWeather('fair', { instant: true }); await wait(300);
