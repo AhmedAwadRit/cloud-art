@@ -1,7 +1,7 @@
 /* The page is the ground under the picture. Its colours are sampled from the capture that is
    showing, so moving the hour relights everything. site.js sets --land, --lit and --deep. */
 :root {
-  --land: #3b3229; --lit: #f4cdae; --ink: #f8f3ed;
+  --land: #3f3b31; --lit: #f4c49e; --ink: #f8f3ed;
   --soft: color-mix(in oklab, var(--ink) 80%, var(--land));
   --line: color-mix(in oklab, var(--ink) 24%, var(--land));
   --page: min(1180px, 100vw - 2 * clamp(18px, 4vw, 56px));

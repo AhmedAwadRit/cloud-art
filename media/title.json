@@ -2,65 +2,65 @@
  {
   "hour": 7,
   "file": "title-0700",
-  "land": "#2f435b",
-  "sky": "#5675a3",
-  "high": "#27426d",
-  "lit": "#eee6e3"
+  "land": "#6a7d8c",
+  "sky": "#576f9b",
+  "high": "#2d4166",
+  "lit": "#dfd7d4"
  },
  {
   "hour": 11.5,
   "file": "title-1130",
-  "land": "#354755",
-  "sky": "#3e5d89",
-  "high": "#223f67",
-  "lit": "#e0dfdd"
+  "land": "#5b778f",
+  "sky": "#445f8a",
+  "high": "#2c446a",
+  "lit": "#d1d2d6"
  },
  {
   "hour": 16.2,
   "file": "title-1612",
-  "land": "#3d4e62",
-  "sky": "#5c7ba9",
-  "high": "#425983",
-  "lit": "#f3f1f6"
+  "land": "#738494",
+  "sky": "#7c808b",
+  "high": "#3f5175",
+  "lit": "#f2efea"
  },
  {
   "hour": 17.6,
   "file": "title-1736",
-  "land": "#3a414b",
-  "sky": "#858ead",
-  "high": "#33496e",
-  "lit": "#f3dfc7"
+  "land": "#737776",
+  "sky": "#7a8096",
+  "high": "#344360",
+  "lit": "#f0d9c9"
  },
  {
   "hour": 18.15,
   "file": "title-1809",
-  "land": "#3b3229",
-  "sky": "#8f8e9e",
-  "high": "#414c68",
-  "lit": "#f4cdae"
+  "land": "#746d5b",
+  "sky": "#6d7083",
+  "high": "#3a4259",
+  "lit": "#f4c49e"
  },
  {
   "hour": 18.5,
   "file": "title-1830",
-  "land": "#311813",
-  "sky": "#9f8b97",
-  "high": "#554d65",
-  "lit": "#e6aea1"
+  "land": "#815f44",
+  "sky": "#8f573c",
+  "high": "#454054",
+  "lit": "#e29c7a"
  },
  {
   "hour": 18.85,
   "file": "title-1851",
-  "land": "#120820",
-  "sky": "#8b6b90",
-  "high": "#442f56",
-  "lit": "#72587d"
+  "land": "#653b2f",
+  "sky": "#2b1f2d",
+  "high": "#352741",
+  "lit": "#4f3b57"
  },
  {
   "hour": 21.6,
   "file": "title-2136",
-  "land": "#0d1723",
-  "sky": "#223144",
-  "high": "#142030",
-  "lit": "#71788a"
+  "land": "#19202a",
+  "sky": "#212733",
+  "high": "#171b24",
+  "lit": "#404450"
  }
 ]

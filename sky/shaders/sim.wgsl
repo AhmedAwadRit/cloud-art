@@ -137,11 +137,15 @@ fn hand(@builtin(global_invocation_id) id: vec3u) {
       x = textureSampleLevel(auxT, samp, org, 0.0);
       // Drawn-out cloud mixes with dry air, so whatever has been carried furthest is the most frayed.
       // Gaps open along strands that travel with the flow. That is what keeps the end from looking like wax.
-      let far = sat(length(x.xyz) / (9.0 * CELL) - 0.10); let moved = sat(length(u) / (0.25 * CELL)) * f;
+      let far = sat(length(x.xyz) / (2.0 * CELL) - 0.25); let moved = sat(length(u) / (0.25 * CELL)) * f;
       let from0 = cellAir(id) - x.xyz;
       let strand = 0.6 * textureSampleLevel(noiseT, sRep, from0 / 2100.0 + 0.37, 0.0).g + 0.4 * textureSampleLevel(noiseT, sRep, from0.zxy / 900.0, 0.0).b;
-      x = vec4f(x.xyz + u, mix(x.w, select(mix(0.30, 0.86, far), 0.95, tool == 4), select(0.09, 0.16, tool == 4) * f));
-      if (tool == 2) { let lost = moved * far * (0.012 + 0.16 * sat((strand - 0.70) * 5.0)); s.z *= 1.0 - lost; }
+      if (tool == 4) { x = vec4f(x.xyz + u, mix(x.w, 0.95, 0.16 * f)); }
+      else {
+        // New puffs grow as fast as old ones are stretched, so the detail is only part carried along.
+        x = vec4f(x.xyz * (1.0 - 0.32 * moved) + u * 0.45, mix(x.w, 0.22 * far, 0.12 * f));
+        s.z *= 1.0 - moved * (0.004 + far * 0.30 * sat((strand - 0.70) * 5.0));
+      }
       let kick = u / max(H.q.y, 0.004) * 0.012;
       v = vec4f(v.xyz + kick / max(1.0, length(kick) / 9.0), v.w);
       v.w = max(max(v.w, hold * (1.0 - f)), 0.7 * f * sat(strength));
@@ -263,6 +267,10 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
            + textureLoad(auxT, iwrap(i + vec3i(0, 2, 0)), 0).xyz + textureLoad(auxT, iwrap(i - vec3i(0, 2, 0)), 0).xyz
            + textureLoad(auxT, iwrap(i + vec3i(0, 0, 2)), 0).xyz + textureLoad(auxT, iwrap(i - vec3i(0, 0, 2)), 0).xyz) / 6.0;
   let still = smoothstep(0.72, 0.92, v.w) * F.sim.y;
+  // Cloud that has been dragged about grows fresh puffs, so its detail never stays smeared for long.
+  // The same goes for a young cloud climbing fast.
+  let dragged = max(smoothstep(0.02, 0.20, v.w) * (1.0 - smoothstep(0.78, 0.88, v.w)) * (1.0 - sat(x.w * 1.6)), 0.35 * sat(-v.w * 3.0));
+  x = vec4f(x.xyz * exp(-dt * dragged / 8.0), x.w);
   x = vec4f(mix(x.xyz, avg, sat(dt / 20.0) * (1.0 - 0.6 * still) * (1.0 - 0.97 * sat(x.w))) * exp(-dt * (1.0 / 5400.0 + sat(-v.w * 3.0) / 160.0) * (1.0 - still)), x.w);
   // Rising cloud is billowy. Sinking, drying cloud frays.
   let want = max(sat(0.16 - v.y * 0.20), want0.y);

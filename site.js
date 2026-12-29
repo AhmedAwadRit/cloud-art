@@ -13,6 +13,8 @@ for (const s of stops) {
   s.land = hex(s.land); s.lit = hex(s.lit);
   // Clouds are nearly black at dusk. Keep links and buttons readable by adding light.
   while (light(s.lit) < 0.42) s.lit = mix(s.lit, [255, 255, 255], 0.08);
+  // The sea is too pale to read on by day, so the page is the same water further down.
+  while (light(s.land) > 0.045) s.land = s.land.map((v) => v * 0.95);
 }
 root.setProperty('--strip', `linear-gradient(90deg, ${stops.map((s) => s.sky).join(', ')})`);
 root.setProperty('--high', `linear-gradient(90deg, ${stops.map((s) => s.high).join(', ')})`);
