@@ -113,9 +113,9 @@ try {
   });
 
   await check('flying recycles the air behind you and keeps the rest', async () => {
-    const r = await run(`await T.sky('fair'); app.state.paused = true; await T.run(4); const { NX, NY, NZ, CELL, L } = e.grid, a = await e.readField('scl'); app.pos[0] = 4000; await T.run(4); const b = await e.readField('scl'); let kept = 0, changed = 0, fresh = 0, wet = 0;
-      for (let z = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = ((z * NY + y) * NX + x) * 4 + 2, p = (x + 0.5) * CELL, was = Math.round(-p / L), is = Math.round((4000 - p) / L); if (was === is) { kept++; if (Math.abs(a[i] - b[i]) > 0.002) changed++; } else { fresh++; if (b[i] > 0.1) wet++; } } app.state.paused = false; return { kept, changed, fresh, wet };`);
-    assert.ok(r.changed < r.kept * 0.002, JSON.stringify(r)); assert.ok(r.fresh > r.kept * 0.15 && r.wet > 200, JSON.stringify(r)); return `${(r.fresh / (r.fresh + r.kept) * 100).toFixed(0)}% replaced, ${r.wet} cells of new cloud`;
+    const r = await run(`await T.sky('fair'); app.state.paused = true; await T.run(4); const { NX, NY, NZ, CELL, L } = e.grid, a = await e.readField('scl'); app.pos[0] = 4000; await T.run(4); const b = await e.readField('scl'); let kept = 0, changed = 0, fresh = 0, wet = 0; const drift = e.drift[0];   // the wind has carried the whole block along by this much
+      for (let z = 0; z < NZ; z++) for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const i = ((z * NY + y) * NX + x) * 4 + 2, p = (x + 0.5) * CELL + drift, was = Math.round(-p / L), is = Math.round((4000 - p) / L); if (was === is) { kept++; if (Math.abs(a[i] - b[i]) > 0.002) changed++; } else { fresh++; if (b[i] > 0.1) wet++; } } app.state.paused = false; return { kept, changed, fresh, wet, drift };`);
+    assert.ok(r.changed < r.kept * 0.002, JSON.stringify(r)); assert.ok(r.fresh > r.kept * 0.15 && r.wet > 200, JSON.stringify(r)); return `${(r.fresh / (r.fresh + r.kept) * 100).toFixed(0)}% replaced, ${r.wet} cells of new cloud, sky drifted ${r.drift.toFixed(0)} m`;
   });
 
   await check('switching quality carries a drawing over', async () => {
