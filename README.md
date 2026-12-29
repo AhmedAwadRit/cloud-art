@@ -8,6 +8,10 @@ A sky you can draw on and fly through. The clouds are simulated air and water, s
 
 It runs on your graphics card, in Chrome, Edge or its own Windows app. So far it has been tested on one Windows laptop.
 
+## Get the Windows app
+
+[Download cloud-art-windows.zip](https://ahmedawadrit.github.io/cloud-art/download/cloud-art-windows.zip) (0.3 MB), unzip it and open `Cloud Art.exe`. It needs 64-bit Windows 10 or 11 with the Edge WebView2 Runtime, which most PCs already have. The app isn't signed, so Windows may warn about it the first time. Choose "More info", then "Run anyway", or build it yourself as described below.
+
 ## Quality levels
 
 Pick one under Settings. Auto chooses by timing your graphics card, and turns the sharpness down if the sky starts to stutter.
@@ -37,7 +41,7 @@ Then open http://localhost:5173/ for the progress page or http://localhost:5173/
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
-This makes `dist\Cloud Art` and a zip of it to carry to another PC. Unzip it there and open `Cloud Art.exe`. It needs 64-bit Windows 10 or 11 with the Edge WebView2 Runtime, which most PCs already have. The app isn't signed, so Windows may warn about it the first time.
+This makes `dist\Cloud Art` and a zip of it. To publish a new build, copy the zip into `download`.
 
 The app is a window around the same simulator. It asks for the fast graphics card on PCs that have two, and it takes F11 for full screen. The build needs two WebView2 files that come with Visual Studio. The top of the script says where else to get them.
 
@@ -56,7 +60,8 @@ The app is a window around the same simulator. It asks for the fast graphics car
 | `sky/shaders/seed.wgsl` | The natural clouds for each weather |
 | `sky/shaders/clouds.wgsl`, `light.wgsl` | Cloud detail and light |
 | `sky/shaders/atmo_*.wgsl`, `composite.wgsl`, `post.wgsl` | Sky, high cloud, stars, sea and film response |
-| `desktop/` | The Windows app |
+| `desktop/` | The Windows app's source |
+| `download/` | The built Windows app |
 | `media/` | Pictures on the progress page |
 
 ## Test it
