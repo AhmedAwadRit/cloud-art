@@ -91,6 +91,9 @@ export class Hands {
           s.heat = (s.heat ?? 0) + realDt; base.wisp = 1 - Math.exp(-s.heat / 3);
           this.warm = { piece: { ...base, a: b.p, b: b.p }, heat: s.heat, left: WARM };
         }
+        // A quick stroke passes each spot for only one frame, so it lays down more at once. Without
+        // this, fast drawing breaks up into separate blobs.
+        else base.realDt += 0.10 * Math.min(1, len(add(b.p, a.p, -1)) / radius);
         out.push({ ...base, a: a.p, b: b.p, origin: s.origin, comb: s.tool === 'draw' ? brush.wisp * 0.8 : 0 });
       }
       s.lastX = s.x; s.lastY = s.y;

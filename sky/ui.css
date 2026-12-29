@@ -67,6 +67,7 @@ button { background: none; border: 0; cursor: pointer; padding: 0; }
 #where { display: grid; gap: 2px; min-width: 108px; white-space: nowrap; color: var(--ink-soft); }
 
 #actions { display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-items: start; }
+#actions button { white-space: nowrap; }
 #actions button:disabled { opacity: .45; cursor: default; }
 #actions [aria-expanded="true"] { color: var(--ink); border-color: var(--sun); }
 
@@ -102,7 +103,10 @@ html[data-state="failed"] #notice .failed, html[data-state="lost"] #notice .lost
 #notice p { font-size: 15px; line-height: 1.5; }
 #notice a, #notice button { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1420px) {
+  #bar { gap: 18px; } #tools button { width: 53px; } #brush { width: 200px; } #weather { gap: 4px 15px; }
+}
+@media (max-width: 1250px) {
   #bar { flex-wrap: wrap; gap: 10px 26px; }
   #weather { margin-inline: 0; }
 }
