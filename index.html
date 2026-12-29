@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cloud Art: a sky you can draw on</title>
+  <meta name="description" content="Draw, pull and punch realistic clouds in a simulated sky that runs in your browser. Progress log and how it works.">
+  <meta property="og:title" content="Cloud Art">
+  <meta property="og:description" content="A sky you can draw on, made of simulated air and water.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ahmedawadrit.github.io/cloud-art/">
+  <meta property="og:image" content="https://ahmedawadrit.github.io/cloud-art/media/card.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#3b3229">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%232f6ea8'/%3E%3Cpath d='M5 22c0-4 3-6 6-6 1-4 4-6 7-6 4 0 7 3 7 7 2 0 4 2 4 5z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zalando+Sans+Expanded:wght@500;600&family=Zalando+Sans+SemiExpanded:wght@400;600&display=swap">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header>
+    <h1 class="unseen">Cloud Art</h1>
+    <div id="title"><img src="media/title-1809.jpg" width="1920" height="1080" fetchpriority="high" alt="The words Cloud art written in cumulus cloud, with small fair-weather clouds and a low sun below them."></div>
+    <div id="hours">
+      <div id="now" aria-hidden="true"><span>18:09</span></div>
+      <input id="hour" type="range" min="0" max="7" step="0.01" value="4" aria-label="Time of day in the picture" aria-valuetext="18:09">
+    </div>
+  </header>
+
+  <main>
+    <section class="open">
+      <p class="lead">A sky you can draw on. The clouds are simulated air and water, so you can pull them, punch holes in them or paint your own, then leave them to the wind.</p>
+      <div>
+        <a class="go" href="sky/">Open the sky</a>
+        <p>It needs a computer with a graphics card and a browser with WebGPU. So far it has been tested in Chrome on Windows.</p>
+      </div>
+      <p class="aside">Every picture on this page is a real capture. The words above were drawn once with the brush. Drag the hour to light them differently.</p>
+    </section>
+
+    <section aria-labelledby="hands">
+      <h2 id="hands">What your hands do</h2>
+      <figure class="wide">
+        <img src="media/punch.jpg" width="1600" height="900" loading="lazy" alt="Two round holes punched through a grey and white deck of mackerel cloud, with blue sky behind.">
+        <figcaption><b>Punch</b> moves cloud outwards without destroying any of it, so the rim piles up thicker around the hole.</figcaption>
+      </figure>
+      <div class="pair">
+        <figure>
+          <img src="media/pull.jpg" width="1600" height="900" loading="lazy" alt="A towering evening cloud pulled out into a long curved wing that frays at the tip.">
+          <figcaption><b>Pull</b> drags the air, and the cloud goes with it. The flow never squeezes the air, so the cloud thins as it stretches and frays at the tip.</figcaption>
+        </figure>
+        <figure>
+          <img src="media/cat.jpg" width="1600" height="900" loading="lazy" alt="A cat's face drawn in cloud, with wispy whiskers.">
+          <figcaption><b>Draw</b> has four kinds of cloud. This cat is Puffy, with Heavy eyes, a Soft mouth and Wispy whiskers.</figcaption>
+        </figure>
+      </div>
+      <figure class="three">
+        <div>
+          <img src="media/lift-1.jpg" width="800" height="600" loading="lazy" alt="A small new cloud low in an empty sky.">
+          <img src="media/lift-2.jpg" width="800" height="600" loading="lazy" alt="The same cloud a few minutes later, now a tall column.">
+          <img src="media/lift-3.jpg" width="800" height="600" loading="lazy" alt="The cloud's top has spread out and rolled over at the edges.">
+        </div>
+        <figcaption><b>Lift</b> doesn't draw anything. It warms damp air near the ground and waits. The air rises and cools until it can no longer hold its water, and a cloud starts there. A real one takes minutes, so time runs faster while it climbs.</figcaption>
+      </figure>
+      <p><b>Comb</b> teases a cloud into strands. <b>Clear</b> lets dry air in, and the cloud evaporates. You can also change the weather, the wind, the hour, the season, the haze and the size of the droplets.</p>
+      <figure class="wide">
+        <img src="media/dusk.jpg" width="1600" height="1000" loading="lazy" alt="The simulator at dusk, with red towering clouds and a row of controls below the horizon.">
+        <figcaption>The controls stay below the horizon and take their colour from the light above them. The strip shows the sky's colour at each hour, worked out by the same model that lights the clouds.</figcaption>
+      </figure>
+    </section>
+
+    <section aria-labelledby="progress">
+      <h2 id="progress">Progress</h2>
+
+      <!-- Add new entries here, newest first. README.md explains how. -->
+      <article class="entry">
+        <h3><time datetime="2026-12-29">29 December 2026</time></h3>
+        <div>
+          <p class="lead">The first version. Seven kinds of weather, six tools, four brushes, and a sun that follows the real path for the date and latitude. Drawings hold their shape until you turn that down and let the air have them.</p>
+          <p>It looked worse on the way here. These pairs use the same strokes and settings, before and after.</p>
+
+          <div class="then">
+            <figure><img src="media/log/first-before.jpg" width="1000" height="540" loading="lazy" alt="Dull clouds under tan streaks, with a green haze at the horizon."><figcaption>The first picture it ever drew. The clouds are flat, the high cloud is tan and the horizon is green.</figcaption></figure>
+            <figure><img src="media/log/first-after.jpg" width="1000" height="540" loading="lazy" alt="White cumulus under thin high cloud in a clean blue sky."><figcaption>The same hour now. Light spreads inside the clouds, and the blue comes from how air really scatters each colour.</figcaption></figure>
+          </div>
+          <div class="then">
+            <figure><img src="media/log/fog-before.jpg" width="1000" height="540" loading="lazy" alt="Grey fog filling nearly the whole sky."><figcaption>Ten simulated minutes in. Warm air kept rising and nothing sank, so cloud filled the sky.</figcaption></figure>
+            <figure><img src="media/log/fog-after.jpg" width="1000" height="540" loading="lazy" alt="Separate towering clouds with blue sky between them, and three drawn clouds."><figcaption>Real air sinks between clouds, and dries as it sinks. Adding that keeps the gaps blue.</figcaption></figure>
+          </div>
+          <div class="then">
+            <figure><img src="media/log/brush-before.jpg" width="1000" height="540" loading="lazy" alt="Two smooth, sausage-like strokes of cloud."><figcaption>The Wispy brush used to make sausages.</figcaption></figure>
+            <figure><img src="media/log/brush-after.jpg" width="1000" height="540" loading="lazy" alt="The same two strokes, now streaky and frayed."><figcaption>Now the fine detail is combed out along the stroke.</figcaption></figure>
+          </div>
+
+          <p>One fault left nothing to photograph. Drawings were slowly leaking away: about a fifth of their water in a minute of simulated time. The graphics card stores each number in 16 bits and was always rounding down, sixty times a second. Numbers are now rounded up or down at random, in proportion, and a drawing loses less than 1% in the same minute.</p>
+          <p>The build is checked by 10 tests of the formulas, 12 that run the simulation on a graphics card, and 17 that work the controls with a real mouse and keyboard. On a Radeon Pro 5500M it holds 60 frames a second at 1918 by 1199.</p>
+        </div>
+      </article>
+    </section>
+
+    <section aria-labelledby="works" class="works">
+      <h2 id="works">How it works</h2>
+      <div class="topic">
+        <h3>The air</h3>
+        <div>
+          <p>The sky in front of you is a block of air 19 km wide, 6 km tall and 6 km deep, split into 1.4 million cells. Each cell holds its own wind, temperature, water vapour, droplets and rain. Sixty times a second the wind carries all of it along, and then pressure corrects the wind so that air never piles up or leaves a gap.</p>
+          <math display="block"><mfrac><mrow><mi>D</mi><mi mathvariant="bold">u</mi></mrow><mrow><mi>D</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mi>ρ</mi></mfrac><mo>∇</mo><mi>p</mi><mo>+</mo><mi>g</mi><mrow><mo>(</mo><mfrac><msup><mi>θ</mi><mo>′</mo></msup><msub><mi>θ</mi><mn>0</mn></msub></mfrac><mo>+</mo><mn>0.61</mn><msubsup><mi>q</mi><mi>v</mi><mo>′</mo></msubsup><mo>−</mo><msub><mi>q</mi><mi>c</mi></msub><mo>−</mo><msub><mi>q</mi><mi>r</mi></msub><mo>)</mo></mrow><mover><mi>z</mi><mo>^</mo></mover><mo>,</mo><mspace width="1.5em"/><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn></math>
+          <p>The bracket is what makes clouds climb. Warm air (<i>θ′</i>) and damp air (<i>q<sub>v</sub>′</i>) push up. The weight of droplets (<i>q<sub>c</sub></i>) and rain (<i>q<sub>r</sub></i>) pulls down.</p>
+        </div>
+      </div>
+      <div class="topic">
+        <h3>The water</h3>
+        <div>
+          <p>Cold air can hold less vapour than warm air. This is the pressure at which it is full, with <i>T</i> in °C:</p>
+          <math display="block"><msub><mi>e</mi><mi>s</mi></msub><mo>=</mo><mn>611.2</mn><mspace width="0.3em"/><mi>exp</mi><mrow><mo>(</mo><mfrac><mrow><mn>17.67</mn><mspace width="0.2em"/><mi>T</mi></mrow><mrow><mi>T</mi><mo>+</mo><mn>243.5</mn></mrow></mfrac><mo>)</mo></mrow><mspace width="0.3em"/><mtext>Pa</mtext></math>
+          <p>Any vapour above that turns into droplets, which gives off heat and pushes the cloud higher. If dry air mixes in, the droplets evaporate and take the heat back. When there are enough droplets, they merge into rain.</p>
+        </div>
+      </div>
+      <div class="topic">
+        <h3>The light</h3>
+        <div>
+          <p>A cloud is white because light bounces from droplet to droplet many times before it gets out. How quickly light is scattered depends on the water content <i>w</i> and the droplet radius <i>r</i>:</p>
+          <math display="block"><mi>σ</mi><mo>=</mo><mfrac><mrow><mn>3</mn><mspace width="0.15em"/><mi>w</mi></mrow><mrow><mn>2</mn><mspace width="0.15em"/><msub><mi>ρ</mi><mtext>water</mtext></msub><mspace width="0.15em"/><mi>r</mi></mrow></mfrac></math>
+          <p>For every point the simulator measures how much cloud lies towards the sun, the open sky and the ground. It then follows a ray from your eye through the cloud and adds up the light. Direct light uses the scattering pattern calculated for water droplets of that size, which is why edges flare when the sun is behind them. The light that bounces many times is an estimate, not a full calculation.</p>
+          <p>The sky is the same idea with air instead of water. Air scatters blue nearly four times as strongly as red, so a low sun arrives orange.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="cheats">
+      <h2 id="cheats">Where it cheats</h2>
+      <ul>
+        <li>One cell of air is 80 metres across. Anything finer is a noise pattern that the wind carries and stretches, not simulated air.</li>
+        <li>Natural clouds are nudged towards a pattern for the weather you picked. Without that, a fair day would drift into something else.</li>
+        <li>The thin ice cloud near 9 km is a flat layer. Your tools can't reach it.</li>
+        <li>Past about 10 km, clouds are repeated copies that don't react to you.</li>
+        <li>Moonlight is much brighter than in life, or you would see nothing. The stars are scattered at random and aren't a real star map.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="next">
+      <h2 id="next">Ideas for what comes next</h2>
+      <ul>
+        <li>Save a sky and share it as a link</li>
+        <li>Record a time-lapse of a drawing coming apart</li>
+        <li>Fly through the clouds</li>
+        <li>Rainbows, and rain you can stand under</li>
+        <li>Wind and thunder you can hear</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="keys">
+      <h2 id="keys">Controls</h2>
+      <table>
+        <tr><th scope="row">Left-drag</th><td>Use the tool</td></tr>
+        <tr><th scope="row">Right-drag</th><td>Look around</td></tr>
+        <tr><th scope="row">Scroll</th><td>Change the size of the tool</td></tr>
+        <tr><th scope="row">Shift and scroll</th><td>Zoom</td></tr>
+        <tr><th scope="row"><kbd>1</kbd> to <kbd>6</kbd></th><td>Draw, Pull, Punch, Comb, Lift, Clear</td></tr>
+        <tr><th scope="row"><kbd>[</kbd> and <kbd>]</kbd></th><td>Smaller and larger tool</td></tr>
+        <tr><th scope="row"><kbd>Ctrl</kbd> <kbd>Z</kbd></th><td>Undo, up to six steps</td></tr>
+        <tr><th scope="row"><kbd>Space</kbd></th><td>Pause and play</td></tr>
+        <tr><th scope="row"><kbd>H</kbd></th><td>Hide and show the controls</td></tr>
+        <tr><th scope="row">Two fingers</th><td>Look around and zoom on a touch screen</td></tr>
+      </table>
+    </section>
+
+    <section aria-labelledby="sources">
+      <h2 id="sources">Built on</h2>
+      <ul class="refs">
+        <li>D. Bolton, <cite>The Computation of Equivalent Potential Temperature</cite>, 1980. The formula for how much vapour air can hold.</li>
+        <li>E. Kessler, <cite>On the Distribution and Continuity of Water Substance in Atmospheric Circulations</cite>, 1969. How droplets become rain.</li>
+        <li>A. Selle and others, <cite>An Unconditionally Stable MacCormack Method</cite>, 2008. Moving the air without blurring it.</li>
+        <li>R. Fedkiw, J. Stam and H. W. Jensen, <cite>Visual Simulation of Smoke</cite>, 2001. Keeping small swirls alive.</li>
+        <li>S. Hillaire, <cite>A Scalable and Production Ready Sky and Atmosphere Rendering Technique</cite>, 2020. The colour of the sky.</li>
+        <li>J. Jendersie and E. d'Eon, <cite>An Approximate Mie Scattering Function for Fog and Cloud Rendering</cite>, 2023. How droplets scatter light.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <a class="go" href="sky/">Open the sky</a>
+    <a href="https://github.com/AhmedAwadRit/cloud-art">Source code on GitHub</a>
+  </footer>
+  <script type="module" src="site.js"></script>
+</body>
+</html>

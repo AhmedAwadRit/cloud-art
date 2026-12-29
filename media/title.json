@@ -1,0 +1,66 @@
+[
+ {
+  "hour": 7,
+  "file": "title-0700",
+  "land": "#2f435b",
+  "sky": "#5675a3",
+  "high": "#27426d",
+  "lit": "#eee6e3"
+ },
+ {
+  "hour": 11.5,
+  "file": "title-1130",
+  "land": "#354755",
+  "sky": "#3e5d89",
+  "high": "#223f67",
+  "lit": "#e0dfdd"
+ },
+ {
+  "hour": 16.2,
+  "file": "title-1612",
+  "land": "#3d4e62",
+  "sky": "#5c7ba9",
+  "high": "#425983",
+  "lit": "#f3f1f6"
+ },
+ {
+  "hour": 17.6,
+  "file": "title-1736",
+  "land": "#3a414b",
+  "sky": "#858ead",
+  "high": "#33496e",
+  "lit": "#f3dfc7"
+ },
+ {
+  "hour": 18.15,
+  "file": "title-1809",
+  "land": "#3b3229",
+  "sky": "#8f8e9e",
+  "high": "#414c68",
+  "lit": "#f4cdae"
+ },
+ {
+  "hour": 18.5,
+  "file": "title-1830",
+  "land": "#311813",
+  "sky": "#9f8b97",
+  "high": "#554d65",
+  "lit": "#e6aea1"
+ },
+ {
+  "hour": 18.85,
+  "file": "title-1851",
+  "land": "#120820",
+  "sky": "#8b6b90",
+  "high": "#442f56",
+  "lit": "#72587d"
+ },
+ {
+  "hour": 21.6,
+  "file": "title-2136",
+  "land": "#0d1723",
+  "sky": "#223144",
+  "high": "#142030",
+  "lit": "#71788a"
+ }
+]

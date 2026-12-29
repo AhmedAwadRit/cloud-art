@@ -1,0 +1,13 @@
+{
+  "name": "cloud-art",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An interactive sky: volumetric clouds you can draw, pull and punch, driven by a real-time moist-air fluid simulation.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:gpu": "node tests/gpu.mjs",
+    "test:ui": "node tests/ui.mjs"
+  }
+}

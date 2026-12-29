@@ -1,0 +1,92 @@
+/* The page is the ground under the picture. Its colours are sampled from the capture that is
+   showing, so moving the hour relights everything. site.js sets --land, --lit and --deep. */
+:root {
+  --land: #3b3229; --lit: #f4cdae; --ink: #f8f3ed;
+  --soft: color-mix(in oklab, var(--ink) 80%, var(--land));
+  --line: color-mix(in oklab, var(--ink) 24%, var(--land));
+  --page: min(1180px, 100vw - 2 * clamp(18px, 4vw, 56px));
+  color-scheme: dark;
+  font: 400 17px/1.6 "Zalando Sans SemiExpanded", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  background: var(--land); color: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; }
+body { overflow-x: clip; }
+img { display: block; width: 100%; height: auto; }
+a { color: var(--lit); text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+b { font-weight: 600; }
+:focus-visible { outline: 2px solid var(--lit); outline-offset: 4px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* --- the title, and the hours --- */
+#title { position: relative; aspect-ratio: 16 / 9; max-height: max(calc(100svh - 236px), 56vw * .62); width: 100%; overflow: hidden; background: var(--land); }
+#title img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 58%; }
+#title::after { content: ""; position: absolute; inset: 91% 0 0; background: linear-gradient(transparent, var(--land)); }
+#hours { position: relative; height: 34px; background: var(--strip, linear-gradient(90deg, #5675a3, #3e5d89, #5c7ba9, #858ead, #8f8e9e, #9f8b97, #8b6b90, #223144)); }
+#hours::before { content: ""; position: absolute; inset: 0; background: var(--high, none); mask: linear-gradient(#000, transparent); }
+#hour { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+#now { position: absolute; inset: -6px auto 0 calc(4 / 7 * 100%); width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .35); }
+#now span { position: absolute; bottom: 100%; left: 50%; translate: -50% 0; padding: 5px 11px 6px; border-radius: 6px 6px 0 0; background: var(--land); font-weight: 600; font-variant-numeric: tabular-nums; }
+#now.left span { left: 0; translate: 0 0; } #now.right span { left: auto; right: 0; translate: 0 0; }
+#hours:focus-within { outline: 2px solid var(--lit); outline-offset: 3px; }
+
+/* --- the page --- */
+main, footer { width: var(--page); margin-inline: auto; }
+section { padding-top: clamp(72px, 9vw, 128px); }
+h2 { font: 600 clamp(28px, 3.4vw, 44px)/1.1 "Zalando Sans Expanded", "Zalando Sans SemiExpanded", sans-serif; letter-spacing: -.015em; margin-bottom: clamp(26px, 3vw, 42px); text-wrap: balance; }
+h3 { font-weight: 600; font-size: 19px; line-height: 1.35; }
+p, li { max-width: 68ch; text-wrap: pretty; }
+p + p { margin-top: 1em; }
+.lead { font-size: clamp(20px, 2vw, 26px); line-height: 1.42; max-width: 40ch; }
+
+.open { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px clamp(32px, 6vw, 96px); padding-top: clamp(30px, 3.2vw, 48px); }
+.open > div > p, .aside { color: var(--soft); font-size: 15px; margin-top: 18px; max-width: 44ch; }
+.open .aside { margin-top: 0; }
+.go { display: inline-block; padding: 15px 30px 16px; border-radius: 10px; background: var(--lit); color: color-mix(in oklab, var(--land) 80%, #000); font-weight: 600; font-size: 19px; text-decoration: none; transition: scale .12s; }
+.go:hover { background: color-mix(in oklab, var(--lit) 82%, #fff); }
+.go:active { scale: .97; }
+
+figure { margin: 0; }
+figcaption { color: var(--soft); font-size: 15px; line-height: 1.5; margin-top: 14px; max-width: 62ch; text-wrap: pretty; }
+figcaption b { color: var(--ink); }
+.wide, .pair, .three { margin-bottom: clamp(40px, 5vw, 68px); }
+.wide { width: 100vw; margin-inline: calc(50% - 50vw); }
+.wide figcaption { width: var(--page); max-width: none; margin-inline: auto; }
+.wide img { max-height: 92svh; object-fit: cover; object-position: 50% 60%; }
+.wide img[src*="dusk"] { object-position: 50% 100%; }
+.wide:not(h2 + *), p + .wide { margin-top: clamp(40px, 5vw, 68px); }
+.pair { display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(20px, 3vw, 44px); align-items: start; }
+.pair figure:last-child { margin-top: clamp(0px, 7vw, 96px); }
+.three > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+
+.entry, .topic { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px clamp(24px, 4vw, 64px); }
+.entry + .entry, .topic + .topic { margin-top: clamp(48px, 6vw, 80px); padding-top: clamp(28px, 3vw, 44px); border-top: 1px solid var(--line); }
+.entry .lead { max-width: 44ch; margin-bottom: 1.1em; }
+.then { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 30px 0; }
+.then figcaption { padding-right: 18px; margin-top: 10px; }
+.then + p { margin-top: 1.4em; }
+math { font-size: 1.22em; margin: 26px 0; width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 4px; }
+
+ul { padding: 0; list-style: none; display: grid; gap: 14px; }
+ul:not(.refs) li { font-size: 19px; line-height: 1.5; padding-left: 26px; position: relative; }
+ul:not(.refs) li::before { content: ""; position: absolute; left: 0; top: .62em; width: 13px; height: 3px; background: var(--lit); }
+.refs li { color: var(--soft); max-width: 80ch; }
+cite { color: var(--ink); }
+table { border-collapse: collapse; width: min(640px, 100%); }
+th, td { text-align: left; vertical-align: baseline; padding: 11px 20px 11px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 400; width: 44%; } td { color: var(--soft); }
+kbd { font: inherit; font-weight: 600; padding: 1px 8px 2px; border-radius: 5px; background: var(--line); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 34px; padding: clamp(72px, 9vw, 120px) 0 clamp(48px, 6vw, 80px); }
+
+@media (max-width: 760px) {
+  :root { font-size: 16px; }
+  .open, .pair, .entry, .topic { grid-template-columns: minmax(0, 1fr); }
+  .open { gap: 30px; }
+  .pair figure:last-child { margin-top: 0; }
+  .then { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .wide figcaption { width: var(--page); }
+  #hours { height: 44px; }
+  .go { display: block; text-align: center; }
+  footer { display: grid; justify-items: stretch; }
+  math { font-size: 1.05em; }
+}
