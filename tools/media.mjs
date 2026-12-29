@@ -67,8 +67,8 @@ const shots = {
     await page.eval(`cloudArt.set('cover', 0.72); 0`); await page.go(40); await page.tool('punch', 90); await page.stroke([[800, 300], [800, 300]]); await page.take('ice-1', { frames: 18 }); await page.go(130, 0.2); await page.take('ice-2'); await page.close();
   },
   async pull() {
-    const page = await stage('1600x900', 'towering', { set: { hour: 17.7, flow: 3 }, at: [0, 900, 0], turn: [8, 6] });
-    await page.tool('pull', 78); await page.stroke(line(860, 640, 540, 400, 18)); await page.stroke(line(930, 610, 1270, 390, 20)); await page.tool('comb', 95); await page.stroke(line(600, 430, 400, 300, 16)); await page.take('pull'); await page.close();
+    const page = await stage('1600x900', 'towering', { set: { hour: 17.7, flow: 8 }, at: [0, 900, 0], turn: [8, 6] });
+    await page.tool('pull', 96); await page.stroke(line(840, 660, 590, 480, 16)); await page.stroke(line(950, 640, 1290, 440, 20)); await page.go(40, 0.1); await page.take('pull'); await page.close();
   },
   async cat() {
     const page = await stage('1600x900', 'clear', { set: { hour: 16.6, facing: 330, cirrus: 0.02, reach: 6800 } });
@@ -76,7 +76,7 @@ const shots = {
     await page.stroke([...line(655, 290, 610, 130, 8), ...line(610, 130, 745, 235, 8)]); await page.stroke([...line(945, 290, 990, 130, 8), ...line(990, 130, 855, 235, 8)]);
     await page.tool('draw', 34, 'storm'); await page.stroke(line(705, 415, 706, 425, 3), 0, 5); await page.stroke(line(895, 415, 894, 425, 3), 0, 5);
     await page.tool('draw', 24, 'layer'); await page.stroke(arc(765, 520, 38, 34, 180, 350, 8)); await page.stroke(arc(836, 520, 38, 34, 190, 360, 8));
-    await page.tool('draw', 13, 'wispy'); for (const s of [-1, 1]) for (const [a, b] of [[440, 370], [505, 505], [570, 640]]) await page.stroke(line(800 + s * 130, a, 800 + s * 420, b, 12));
+    await page.tool('draw', 21, 'wispy'); for (const s of [-1, 1]) for (const [a, b] of [[440, 370], [505, 505], [570, 640]]) await page.stroke(line(800 + s * 130, a, 800 + s * 420, b, 12));
     await page.take('cat'); await page.close();
   },
   async lift() {

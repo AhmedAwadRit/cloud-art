@@ -1,12 +1,25 @@
 # Cloud Art
 
-A sky you can draw on. The clouds are simulated air and water, so you can pull them, punch holes in them or paint your own, then leave them to the wind.
+A sky you can draw on and fly through. The clouds are simulated air and water, so you can pull them, punch holes in them or paint your own, then leave them to the wind.
 
 [Open the sky](https://ahmedawadrit.github.io/cloud-art/sky/) or read the [progress page](https://ahmedawadrit.github.io/cloud-art/), which also explains how it works.
 
 ![The words Cloud art written in cloud above a low sun](media/title-1809.jpg)
 
-It needs a computer with a graphics card and a browser with WebGPU. So far it has been tested in Chrome on Windows.
+It runs on your graphics card, in Chrome, Edge or its own Windows app. So far it has been tested on one Windows laptop.
+
+## Quality levels
+
+Pick one under Settings. Auto chooses by timing your graphics card, and turns the sharpness down if the sky starts to stutter.
+
+| Level | Cells of air | Size of a cell | Meant for |
+| --- | --- | --- | --- |
+| Low | 1.6 million | 120 m | Laptops. Holds 60 frames a second on a Radeon Pro 5500M |
+| Medium | 2.9 million | 100 m | A mid-range graphics card |
+| High | 5.5 million | 80 m | A strong graphics card |
+| Ultra | 13 million | 60 m | The strongest cards |
+
+Medium, High and Ultra haven't been timed on a stronger card yet.
 
 ## Run it on your own computer
 
@@ -18,20 +31,32 @@ npm start
 
 Then open http://localhost:5173/ for the progress page or http://localhost:5173/sky/ for the simulator.
 
+## Make the Windows app
+
+```
+powershell -ExecutionPolicy Bypass -File desktop\build.ps1
+```
+
+This makes `dist\Cloud Art` and a zip of it to carry to another PC. Unzip it there and open `Cloud Art.exe`. It needs 64-bit Windows 10 or 11 with the Edge WebView2 Runtime, which most PCs already have. The app isn't signed, so Windows may warn about it the first time.
+
+The app is a window around the same simulator. It asks for the fast graphics card on PCs that have two, and it takes F11 for full screen. The build needs two WebView2 files that come with Visual Studio. The top of the script says where else to get them.
+
 ## Where things are
 
 | Path | What it holds |
 | --- | --- |
 | `index.html`, `site.css`, `site.js` | The progress page |
 | `sky/index.html`, `sky/ui.css`, `sky/src/ui.js` | The simulator's page and controls |
-| `sky/src/main.js` | Settings, weather changes, view, lightning, automatic quality |
+| `sky/src/main.js` | Settings, weather changes, flying, view, lightning, automatic quality |
 | `sky/src/hands.js` | Turns the pointer into strokes in the air |
 | `sky/src/presets.js` | The seven kinds of weather and four brushes |
-| `sky/src/engine.js`, `sky/src/gpu.js` | Runs the GPU work for each frame |
+| `sky/src/engine.js`, `sky/src/gpu.js` | Runs the GPU work for each frame, and the quality levels |
 | `sky/src/physics.js` | The formulas on their own, so they can be tested |
-| `sky/shaders/sim.wgsl` | Air, water, heat, rain, pressure and the tools |
+| `sky/shaders/sim.wgsl` | Air, water, heat, rain, ice, pressure, healing and the tools |
+| `sky/shaders/seed.wgsl` | The natural clouds for each weather |
 | `sky/shaders/clouds.wgsl`, `light.wgsl` | Cloud detail and light |
-| `sky/shaders/atmo_*.wgsl`, `composite.wgsl`, `post.wgsl` | Sky, high cloud, stars, hills and film response |
+| `sky/shaders/atmo_*.wgsl`, `composite.wgsl`, `post.wgsl` | Sky, high cloud, stars, sea and film response |
+| `desktop/` | The Windows app |
 | `media/` | Pictures on the progress page |
 
 ## Test it

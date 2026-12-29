@@ -135,7 +135,13 @@ fn hand(@builtin(global_invocation_id) id: vec3u) {
       v = textureSampleLevel(velT, samp, org, 0.0);
       s = textureSampleLevel(sclT, samp, org, 0.0);
       x = textureSampleLevel(auxT, samp, org, 0.0);
-      x = vec4f(x.xyz + u, mix(x.w, select(0.62, 0.95, tool == 4), select(0.045, 0.16, tool == 4) * f));
+      // Drawn-out cloud mixes with dry air, so whatever has been carried furthest is the most frayed.
+      // Gaps open along strands that travel with the flow. That is what keeps the end from looking like wax.
+      let far = sat(length(x.xyz) / (9.0 * CELL) - 0.10); let moved = sat(length(u) / (0.25 * CELL)) * f;
+      let from0 = cellAir(id) - x.xyz;
+      let strand = 0.6 * textureSampleLevel(noiseT, sRep, from0 / 2100.0 + 0.37, 0.0).g + 0.4 * textureSampleLevel(noiseT, sRep, from0.zxy / 900.0, 0.0).b;
+      x = vec4f(x.xyz + u, mix(x.w, select(mix(0.30, 0.86, far), 0.95, tool == 4), select(0.09, 0.16, tool == 4) * f));
+      if (tool == 2) { let lost = moved * far * (0.012 + 0.16 * sat((strand - 0.70) * 5.0)); s.z *= 1.0 - lost; }
       let kick = u / max(H.q.y, 0.004) * 0.012;
       v = vec4f(v.xyz + kick / max(1.0, length(kick) / 9.0), v.w);
       v.w = max(max(v.w, hold * (1.0 - f)), 0.7 * f * sat(strength));
